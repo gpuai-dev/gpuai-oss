@@ -406,6 +406,18 @@
       "cuda_min": "12.8",
       "image_ref": "ghcr.io/gpuai-dev/base-cuda128:2026-09@sha256:9cbf15cde8762957249dd8fa4099d055ace8a6c1077c72012d490ee5d578de61"
     },
+    "RTX PRO 5000": {
+      "gpu_model": "RTX PRO 5000",
+      "driver_floor": "570.26",
+      "cuda_min": "12.8",
+      "image_ref": "ghcr.io/gpuai-dev/base-cuda128:2026-09@sha256:9cbf15cde8762957249dd8fa4099d055ace8a6c1077c72012d490ee5d578de61"
+    },
+    "RTX PRO 4000": {
+      "gpu_model": "RTX PRO 4000",
+      "driver_floor": "570.26",
+      "cuda_min": "12.8",
+      "image_ref": "ghcr.io/gpuai-dev/base-cuda128:2026-09@sha256:9cbf15cde8762957249dd8fa4099d055ace8a6c1077c72012d490ee5d578de61"
+    },
     "RTX 5090": {
       "gpu_model": "RTX 5090",
       "driver_floor": "570.26",

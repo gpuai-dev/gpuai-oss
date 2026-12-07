@@ -98,6 +98,23 @@ type Config struct {
 	// VULTR_MAX_MONTHLY_COST_USD default 4000). 0 disables the guard.
 	VultrMaxInstances      int
 	VultrMaxMonthlyCostUSD float64
+	// GPUAIAPIKey enables the built-in GPU.ai adapter (GPUAI_CLOUD_API_KEY): an API
+	// key for GPU.ai's hosted platform. Empty leaves the adapter unregistered,
+	// so nothing is advertised and nothing is called. With a key, launches
+	// placed on it rent real machines charged to that GPU.ai account. It is a
+	// secret and is never logged.
+	GPUAIAPIKey string
+	// GPUAICloudAPIBase overrides the hosted API endpoint the adapter calls
+	// (GPUAI_CLOUD_API_BASE, default https://api.gpu.ai/v1). It is not
+	// GPUAI_API_BASE, which the CLI, SDKs and MCP server use for the address
+	// of this gpuctl.
+	GPUAICloudAPIBase string
+	// GPUAICloudAutoTerminateHours is a runtime limit sent with every launch
+	// on the GPU.ai adapter (GPUAI_CLOUD_AUTO_TERMINATE_HOURS, 1 to 720,
+	// default 0 for none). GPU.ai enforces it on its side, so a machine
+	// stops billing after that many hours even if this server has lost its
+	// database and can no longer terminate it.
+	GPUAICloudAutoTerminateHours int
 	// DisabledProviders is the sitewide kill-switch (PROVIDERS_DISABLED, a
 	// comma-separated list of registry names such as "generic,vultr"). A
 	// disabled provider leaves the catalog and placement but stays registered
@@ -563,6 +580,23 @@ func Load() (*Config, error) {
 		}
 	}
 
+	gpuaiCloudAPIBase := strings.TrimRight(strings.TrimSpace(os.Getenv("GPUAI_CLOUD_API_BASE")), "/")
+	if gpuaiCloudAPIBase != "" {
+		if u, perr := url.Parse(gpuaiCloudAPIBase); perr != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
+			return nil, fmt.Errorf("GPUAI_CLOUD_API_BASE must be an http(s) URL")
+		}
+	}
+
+	gpuaiCloudAutoTerminateHours := 0
+	if raw := strings.TrimSpace(os.Getenv("GPUAI_CLOUD_AUTO_TERMINATE_HOURS")); raw != "" {
+		// A typo here must not quietly remove a spending safeguard.
+		v, perr := strconv.Atoi(raw)
+		if perr != nil || v < 0 || v > 720 {
+			return nil, fmt.Errorf("GPUAI_CLOUD_AUTO_TERMINATE_HOURS must be a whole number of hours from 0 to 720")
+		}
+		gpuaiCloudAutoTerminateHours = v
+	}
+
 	frpToken := os.Getenv("FRP_TOKEN")
 	if frpToken == "" {
 		slog.Info("FRP tunnel not configured; running in direct-connect mode")
@@ -586,7 +620,11 @@ func Load() (*Config, error) {
 		VultrAPIKey:            os.Getenv("VULTR_API_KEY"),
 		VultrMaxInstances:      vultrMaxInstances,
 		VultrMaxMonthlyCostUSD: vultrMaxMonthlyCostUSD,
-		DisabledProviders:      disabledProviders,
+		GPUAIAPIKey:            strings.TrimSpace(os.Getenv("GPUAI_CLOUD_API_KEY")),
+		GPUAICloudAPIBase:      gpuaiCloudAPIBase,
+
+		GPUAICloudAutoTerminateHours: gpuaiCloudAutoTerminateHours,
+		DisabledProviders:            disabledProviders,
 
 		PricingMarkupPct:              pricingMarkupPct,
 		ProviderMarkupPct:             providerMarkupPct,

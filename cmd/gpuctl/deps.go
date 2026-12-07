@@ -16,6 +16,7 @@ import (
 	"github.com/gpuai-dev/gpuai-oss/internal/privacy"
 	"github.com/gpuai-dev/gpuai-oss/internal/provider"
 	"github.com/gpuai-dev/gpuai-oss/internal/provider/generic"
+	"github.com/gpuai-dev/gpuai-oss/internal/provider/gpuai"
 	"github.com/gpuai-dev/gpuai-oss/internal/provider/vultr"
 	"github.com/gpuai-dev/gpuai-oss/internal/provision"
 	"github.com/gpuai-dev/gpuai-oss/internal/supplier"
@@ -131,6 +132,13 @@ func setupCommonDeps(ctx context.Context, logger *slog.Logger) *commonDeps {
 		slog.Info("registered provider", "name", "vultr")
 	}
 
+	// GPU.ai: built in, and inert until GPUAI_CLOUD_API_KEY is set. Without a key
+	// the adapter is not registered at all, so the catalog, the poller and
+	// the logs are exactly what they are without it. With a key, launches
+	// placed on it are charged to that GPU.ai account. The key is never
+	// logged.
+	registerGPUAI(registry, cfg, logger)
+
 	// Optional FRP tunnel. Off by default: instances are reached directly at
 	// the supplier-reported address.
 	var tunnelMgr *tunnel.Manager
@@ -180,6 +188,42 @@ func setupCommonDeps(ctx context.Context, logger *slog.Logger) *commonDeps {
 		FundingGate:   fundingGate,
 		Logger:        logger,
 	}
+}
+
+// registerGPUAI registers the built-in GPU.ai adapter when it is configured
+// and usable, and reports whether it did.
+func registerGPUAI(registry *provider.Registry, cfg *config.Config, logger *slog.Logger) bool {
+	if cfg.GPUAIAPIKey == "" {
+		return false
+	}
+	if cfg.FRPToken != "" {
+		// The hosted API cannot run the tunnel bootstrap, so a launch there
+		// would bill and never become reachable through the tunnel.
+		slog.Warn("GPUAI_CLOUD_API_KEY is set but the FRP tunnel is enabled; the gpuai adapter needs direct connect and stays off",
+			"hint", "unset FRP_TOKEN to use GPU.ai capacity")
+		return false
+	}
+	var opts []gpuai.ClientOption
+	if cfg.GPUAICloudAPIBase != "" {
+		opts = append(opts, gpuai.WithBaseURL(cfg.GPUAICloudAPIBase))
+	}
+	registry.Register(gpuai.NewAdapter(cfg.GPUAIAPIKey, logger, opts,
+		gpuai.WithAutoTerminateHours(cfg.GPUAICloudAutoTerminateHours)))
+	apiBase := cfg.GPUAICloudAPIBase
+	if apiBase == "" {
+		apiBase = gpuai.DefaultBaseURL
+	}
+	slog.Warn("registered provider gpuai: launches placed on it rent real GPUs and are charged to your GPU.ai balance",
+		"name", gpuai.ProviderName, "api_base", apiBase)
+	if h := cfg.GPUAICloudAutoTerminateHours; h > 0 {
+		slog.Info("gpuai launches carry a runtime limit enforced by GPU.ai", "auto_terminate_hours", h)
+	} else {
+		// This server's database is the only record of which GPU.ai machines
+		// it started. Say what that means while it is cheap to act on.
+		slog.Warn("gpuai launches have no runtime limit: if this server loses its database, its GPU.ai machines keep running and billing until you terminate them in the GPU.ai dashboard",
+			"hint", "set GPUAI_CLOUD_AUTO_TERMINATE_HOURS to have GPU.ai end each machine after that many hours")
+	}
+	return true
 }
 
 // seedGenericSuppliers upserts GENERIC_SUPPLIERS into the suppliers table,

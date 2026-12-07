@@ -34,6 +34,9 @@ import (
 // redact safely, and is omitted by design.
 var ProviderBrandTokens = []string{
 	"vultr",
+	// The built-in GPU.ai adapter's registry name. The pattern is whole-word,
+	// so the "GPU.ai" product name and GPUAI_ variable names are untouched.
+	"gpuai",
 }
 
 var (

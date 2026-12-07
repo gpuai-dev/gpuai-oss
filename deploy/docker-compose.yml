@@ -62,6 +62,11 @@ services:
       # The mock supplier is reached on the compose network. Override
       # GENERIC_SUPPLIERS in deploy/.env to point at your own suppliers.
       GENERIC_SUPPLIERS: ${GENERIC_SUPPLIERS:-[{"slug":"mock","name":"Mock Supplier","base_url":"http://mock-supplier:8080","api_key":"mock-supplier-dev-key"}]}
+      # Optional: GPU.ai as a supplier of real GPUs. Off unless GPUAI_CLOUD_API_KEY is
+      # set in deploy/.env, which `gpu login --cloud` does. gpuctl reads it
+      # from the env_file above, so nothing needs uncommenting here. Launches
+      # on GPU.ai offerings are billed to that account's GPU.ai balance.
+      # GPUAI_CLOUD_API_KEY: ${GPUAI_CLOUD_API_KEY:-}
     ports:
       - "127.0.0.1:${GPUCTL_HOST_PORT:-8080}:8080"
     depends_on:

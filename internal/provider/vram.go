@@ -42,7 +42,9 @@ var vramByGPUType = map[GPUType]int{
 	GPUTypeRTXA4500:   20,
 	GPUTypeRTXA4000:   16,
 	GPUTypeRTXPro6000: 96,
+	GPUTypeRTXPro5000: 48, // the 48 GB board
 	GPUTypeRTXPro4500: 32,
+	GPUTypeRTXPro4000: 24,
 
 	// Consumer
 	GPUTypeRTX5090: 32,

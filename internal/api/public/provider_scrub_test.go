@@ -15,7 +15,7 @@ import (
 // privacy.ProviderBrandTokens; TestProviderBrandTokensCoverCanonicalSet catches
 // drift between the two. Operator-configured generic suppliers are covered at
 // runtime by privacy.RegisterBrandTokens.
-var canonicalProviderBrands = []string{"vultr"}
+var canonicalProviderBrands = []string{"vultr", "gpuai"}
 
 func TestScrubProviderNames(t *testing.T) {
 	cases := []struct {

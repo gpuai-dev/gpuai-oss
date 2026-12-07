@@ -1,0 +1,302 @@
+{
+ "data": [
+  {
+   "gpu_type": "a100_40gb",
+   "vram_gb": 40,
+   "cpu_cores": 40,
+   "ram_gb": 93,
+   "storage_gb": 1456,
+   "instance_disk_gb": 100,
+   "disk_configurable": true
+  },
+  {
+   "gpu_type": "a100_80gb",
+   "vram_gb": 80,
+   "cpu_cores": 14,
+   "ram_gb": 100,
+   "storage_gb": 625,
+   "instance_disk_gb": 625,
+   "disk_configurable": true
+  },
+  {
+   "gpu_type": "a16",
+   "vram_gb": 16,
+   "cpu_cores": 6,
+   "ram_gb": 60,
+   "storage_gb": 350,
+   "instance_disk_gb": 350,
+   "disk_configurable": false
+  },
+  {
+   "gpu_type": "a40",
+   "vram_gb": 48,
+   "cpu_cores": 32,
+   "ram_gb": 63,
+   "storage_gb": 259,
+   "instance_disk_gb": 100,
+   "disk_configurable": true
+  },
+  {
+   "gpu_type": "b200",
+   "vram_gb": 192,
+   "cpu_cores": 24,
+   "ram_gb": 250,
+   "storage_gb": 2564,
+   "instance_disk_gb": 100,
+   "disk_configurable": true
+  },
+  {
+   "gpu_type": "b300",
+   "vram_gb": 288,
+   "cpu_cores": 28,
+   "ram_gb": 567,
+   "storage_gb": 3698,
+   "instance_disk_gb": 100,
+   "disk_configurable": true
+  },
+  {
+   "gpu_type": "h100_nvl",
+   "vram_gb": 94,
+   "cpu_cores": 64,
+   "ram_gb": 126,
+   "storage_gb": 156,
+   "instance_disk_gb": 100,
+   "disk_configurable": true
+  },
+  {
+   "gpu_type": "h100_pcie",
+   "vram_gb": 80,
+   "cpu_cores": 20,
+   "ram_gb": 128,
+   "storage_gb": 1250,
+   "instance_disk_gb": 1250,
+   "disk_configurable": false
+  },
+  {
+   "gpu_type": "h100_sxm",
+   "vram_gb": 80,
+   "cpu_cores": 126,
+   "ram_gb": 976,
+   "storage_gb": 2800,
+   "instance_disk_gb": 2800,
+   "disk_configurable": true
+  },
+  {
+   "gpu_type": "h200_nvl",
+   "vram_gb": 141,
+   "cpu_cores": 16,
+   "ram_gb": 180,
+   "storage_gb": 750,
+   "instance_disk_gb": 750,
+   "disk_configurable": true
+  },
+  {
+   "gpu_type": "h200_sxm",
+   "vram_gb": 141,
+   "cpu_cores": 24,
+   "ram_gb": 252,
+   "storage_gb": 524,
+   "instance_disk_gb": 100,
+   "disk_configurable": true
+  },
+  {
+   "gpu_type": "l4",
+   "vram_gb": 24,
+   "cpu_cores": 25,
+   "ram_gb": 25,
+   "storage_gb": 154,
+   "instance_disk_gb": 100,
+   "disk_configurable": true
+  },
+  {
+   "gpu_type": "l40",
+   "vram_gb": 48,
+   "cpu_cores": 14,
+   "ram_gb": 72,
+   "storage_gb": 625,
+   "instance_disk_gb": 625,
+   "disk_configurable": true
+  },
+  {
+   "gpu_type": "l40s",
+   "vram_gb": 48,
+   "cpu_cores": 12,
+   "ram_gb": 72,
+   "storage_gb": 625,
+   "instance_disk_gb": 625,
+   "disk_configurable": true
+  },
+  {
+   "gpu_type": "rtx_2000_ada",
+   "vram_gb": 16,
+   "cpu_cores": 6,
+   "ram_gb": 31,
+   "storage_gb": 0,
+   "instance_disk_gb": 100,
+   "disk_configurable": true
+  },
+  {
+   "gpu_type": "rtx_3080",
+   "vram_gb": 10,
+   "cpu_cores": 5,
+   "ram_gb": 10,
+   "storage_gb": 136,
+   "instance_disk_gb": 100,
+   "disk_configurable": true
+  },
+  {
+   "gpu_type": "rtx_3090",
+   "vram_gb": 24,
+   "cpu_cores": 9,
+   "ram_gb": 31,
+   "storage_gb": 131,
+   "instance_disk_gb": 100,
+   "disk_configurable": true
+  },
+  {
+   "gpu_type": "rtx_4000_ada",
+   "vram_gb": 20,
+   "cpu_cores": 21,
+   "ram_gb": 42,
+   "storage_gb": 420,
+   "instance_disk_gb": 100,
+   "disk_configurable": true
+  },
+  {
+   "gpu_type": "rtx_4080",
+   "vram_gb": 16,
+   "cpu_cores": 24,
+   "ram_gb": 31,
+   "storage_gb": 320,
+   "instance_disk_gb": 100,
+   "disk_configurable": true
+  },
+  {
+   "gpu_type": "rtx_4090",
+   "vram_gb": 24,
+   "cpu_cores": 6,
+   "ram_gb": 101,
+   "storage_gb": 100,
+   "instance_disk_gb": 100,
+   "disk_configurable": true
+  },
+  {
+   "gpu_type": "rtx_5000_ada",
+   "vram_gb": 32,
+   "cpu_cores": 12,
+   "ram_gb": 63,
+   "storage_gb": 244,
+   "instance_disk_gb": 100,
+   "disk_configurable": true
+  },
+  {
+   "gpu_type": "rtx_5080",
+   "vram_gb": 16,
+   "cpu_cores": 16,
+   "ram_gb": 31,
+   "storage_gb": 383,
+   "instance_disk_gb": 100,
+   "disk_configurable": true
+  },
+  {
+   "gpu_type": "rtx_5090",
+   "vram_gb": 32,
+   "cpu_cores": 24,
+   "ram_gb": 63,
+   "storage_gb": 724,
+   "instance_disk_gb": 100,
+   "disk_configurable": true
+  },
+  {
+   "gpu_type": "rtx_6000_ada",
+   "vram_gb": 48,
+   "cpu_cores": 12,
+   "ram_gb": 72,
+   "storage_gb": 350,
+   "instance_disk_gb": 350,
+   "disk_configurable": true
+  },
+  {
+   "gpu_type": "rtx_a4000",
+   "vram_gb": 16,
+   "cpu_cores": 2,
+   "ram_gb": 23,
+   "storage_gb": 356,
+   "instance_disk_gb": 100,
+   "disk_configurable": true
+  },
+  {
+   "gpu_type": "rtx_a4500",
+   "vram_gb": 20,
+   "cpu_cores": 16,
+   "ram_gb": 63,
+   "storage_gb": 666,
+   "instance_disk_gb": 100,
+   "disk_configurable": true
+  },
+  {
+   "gpu_type": "rtx_a5000",
+   "vram_gb": 24,
+   "cpu_cores": 16,
+   "ram_gb": 63,
+   "storage_gb": 678,
+   "instance_disk_gb": 100,
+   "disk_configurable": true
+  },
+  {
+   "gpu_type": "rtx_a6000",
+   "vram_gb": 48,
+   "cpu_cores": 12,
+   "ram_gb": 64,
+   "storage_gb": 256,
+   "instance_disk_gb": 256,
+   "disk_configurable": true
+  },
+  {
+   "gpu_type": "rtx_pro_4000",
+   "vram_gb": 24,
+   "cpu_cores": 7,
+   "ram_gb": 63,
+   "storage_gb": 251,
+   "instance_disk_gb": 100,
+   "disk_configurable": true
+  },
+  {
+   "gpu_type": "rtx_pro_4500",
+   "vram_gb": 32,
+   "cpu_cores": 12,
+   "ram_gb": 31,
+   "storage_gb": 292,
+   "instance_disk_gb": 100,
+   "disk_configurable": true
+  },
+  {
+   "gpu_type": "rtx_pro_5000",
+   "vram_gb": 48,
+   "cpu_cores": 32,
+   "ram_gb": 63,
+   "storage_gb": 349,
+   "instance_disk_gb": 100,
+   "disk_configurable": true
+  },
+  {
+   "gpu_type": "rtx_pro_6000",
+   "vram_gb": 96,
+   "cpu_cores": 16,
+   "ram_gb": 64,
+   "storage_gb": 400,
+   "instance_disk_gb": 400,
+   "disk_configurable": true
+  },
+  {
+   "gpu_type": "v100",
+   "vram_gb": 16,
+   "cpu_cores": 12,
+   "ram_gb": 24,
+   "storage_gb": 611,
+   "instance_disk_gb": 100,
+   "disk_configurable": true
+  }
+ ],
+ "next_cursor": null
+}

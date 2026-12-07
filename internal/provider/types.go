@@ -51,7 +51,9 @@ const (
 	GPUTypeRTXA4500   GPUType = "rtx_a4500"
 	GPUTypeRTXA4000   GPUType = "rtx_a4000"
 	GPUTypeRTXPro6000 GPUType = "rtx_pro_6000"
+	GPUTypeRTXPro5000 GPUType = "rtx_pro_5000"
 	GPUTypeRTXPro4500 GPUType = "rtx_pro_4500"
+	GPUTypeRTXPro4000 GPUType = "rtx_pro_4000"
 
 	// Consumer
 	GPUTypeRTX5090 GPUType = "rtx_5090"
