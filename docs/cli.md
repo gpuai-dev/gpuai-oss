@@ -4,9 +4,44 @@
 lists GPU types and live offerings, launches and terminates instances, manages
 SSH keys and registry credentials, and opens SSH sessions to running instances.
 
-## Build
+## Install
 
-The CLI is a single Go binary with no runtime dependencies.
+There are two ways to get a `gpu` binary.
+
+**Prebuilt.** GPU.ai's released CLI for macOS and Linux (amd64 and arm64). No
+Go toolchain is needed.
+
+```sh
+brew install gpuai-dev/tap/gpu
+# or
+curl -fsSL https://gpu.ai/install | sh
+```
+
+Point it at your server with two environment variables:
+
+```sh
+export GPUAI_API_BASE=http://localhost:8080/v1    # your gpuctl, including /v1
+export GPUAI_API_KEY=<key from gpuctl apikey create>
+```
+
+The prebuilt CLI is the client for GPU.ai's hosted platform, so it differs
+from the one in this repository in a few ways:
+
+| | Prebuilt `gpu` | `gpu` built from `cmd/gpu` |
+| --- | --- | --- |
+| Where it points by default | GPU.ai's hosted API | `http://localhost:8080/v1` |
+| `gpu login` | Signs in to GPU.ai's hosted platform in a browser. Do not use it for your own server. Set `GPUAI_API_BASE` and `GPUAI_API_KEY`. | Stores a `gpuctl apikey create` key and the API base. |
+| API base saved by `gpu login` | Not read. Set `GPUAI_API_BASE` or pass `--api-base`. | Read. |
+| Catalog, instances, SSH keys, operations, `instances ssh` | Work | Work |
+| Ending an instance | `gpu instances delete <id>` | `gpu instances delete <id>`, alias `terminate` |
+| `gpu instances update`, `gpu keys get` | Not available | Available |
+| Hosted-only commands (billing, inference, jobs, clusters and others) | Listed in `gpu --help`. On your server they answer `this server has no such endpoint`. | Not present |
+
+Both are named `gpu` and share `~/.config/gpu/credentials.json`. On a machine
+that also uses GPU.ai's hosted platform, run the source build as `./bin/gpu`
+and keep it off your `PATH`.
+
+**From source.** The CLI is a single Go binary with no runtime dependencies.
 
 ```sh
 go build -o bin/gpu ./cmd/gpu

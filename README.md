@@ -37,7 +37,7 @@ endpoints, paths and JSON shapes match GPU.ai's hosted API.
 
 This brings up a complete deployment on one machine and launches an instance
 on the mock supplier. You need git, Docker with the Compose plugin (2.24 or
-newer), Go 1.25 or newer, and an SSH client.
+newer) and an SSH client. Go is only needed to build from source.
 
 **1. Start the stack.**
 
@@ -58,20 +58,23 @@ containers, so only run this profile on a machine you control.
 KEY=$(docker compose -f deploy/docker-compose.yml exec -T gpuctl gpuctl apikey create --name admin)
 ```
 
-**3. Build the CLI and log in.**
+**3. Install the CLI and point it at your server.**
 
 ```sh
-make build
-echo "$KEY" | ./bin/gpu login --stdin
+brew install gpuai-dev/tap/gpu          # or: curl -fsSL https://gpu.ai/install | sh
+export GPUAI_API_BASE=http://localhost:8080/v1
+export GPUAI_API_KEY="$KEY"
 ```
 
-`make build` writes `bin/gpuctl`, `bin/gpu` and `bin/mock-supplier`. Without
-make, run `go build -o bin/gpu ./cmd/gpu`.
+This is GPU.ai's prebuilt `gpu` CLI. `GPUAI_API_BASE` sends it to your server
+instead of GPU.ai's hosted API, and `GPUAI_API_KEY` is the key from step 2.
+To build the CLI from this repository instead, see
+[Install the CLI](#install-the-cli).
 
 **4. Look at the catalog.** The mock supplier advertises three offerings.
 
 ```sh
-./bin/gpu pricing -o table
+gpu pricing -o table
 ```
 
 If the list is empty, wait a few seconds. The server polls suppliers every 30
@@ -81,15 +84,16 @@ seconds and right after it starts.
 ignores.
 
 ```sh
+mkdir -p bin
 ssh-keygen -t ed25519 -N '' -f bin/quickstart_key
-./bin/gpu keys create --name quickstart --public-key-file bin/quickstart_key.pub
+gpu keys create --name quickstart --public-key-file bin/quickstart_key.pub
 ```
 
 **6. Launch an instance.**
 
 ```sh
-./bin/gpu instances create -t rtx_4090 -o table
-./bin/gpu instances list -o table
+gpu instances create -t rtx_4090 -o table
+gpu instances list -o table
 ```
 
 `create` waits until the launch operation succeeds and prints the instance,
@@ -100,7 +104,7 @@ seconds later.
 go to `ssh`.
 
 ```sh
-./bin/gpu instances ssh <id> -- -i bin/quickstart_key uname -a
+gpu instances ssh <id> -- -i bin/quickstart_key uname -a
 ```
 
 Leave out `uname -a` for an interactive shell.
@@ -108,8 +112,8 @@ Leave out `uname -a` for an interactive shell.
 **8. Terminate it.**
 
 ```sh
-./bin/gpu instances terminate <id>
-./bin/gpu instances list --all -o table
+gpu instances delete <id>
+gpu instances list --all -o table
 ```
 
 The instance shows as `terminated`, and the mock supplier has removed its
@@ -121,11 +125,51 @@ CI runs it on every push.
 
 ## Install the CLI
 
+**Prebuilt (no Go, under a minute).** GPU.ai publishes one `gpu` binary for
+macOS and Linux, on amd64 and arm64. It talks to a self-hosted server when
+`GPUAI_API_BASE` points at it.
+
 ```sh
-go install ./cmd/gpu      # from a checkout, into $(go env GOPATH)/bin
+brew install gpuai-dev/tap/gpu
 # or
-make build                # into ./bin
+curl -fsSL https://gpu.ai/install | sh
+
+export GPUAI_API_BASE=http://localhost:8080/v1    # your gpuctl, including /v1
+export GPUAI_API_KEY=<key from gpuctl apikey create>
 ```
+
+The install script puts `gpu` in `/usr/local/bin` and may ask for sudo. Set
+`INSTALL_DIR` to install elsewhere, for example
+`curl -fsSL https://gpu.ai/install | INSTALL_DIR=$HOME/.local/bin sh`.
+
+Three things to know about the prebuilt CLI on a self-hosted server:
+
+- Use the two environment variables above. Its `gpu login` signs in to
+  GPU.ai's hosted platform, not to your server.
+- It also carries commands for hosted services that this repository does not
+  include (billing, inference, jobs and others). Against your server they
+  answer `this server has no such endpoint`. Catalog, instances, SSH keys,
+  operations and `gpu instances ssh` work.
+- It ends an instance with `gpu instances delete <id>`.
+
+**From source.** The CLI in `cmd/gpu` has only the commands this server
+supports, and `gpu login` stores a key for your own server. It needs Go 1.25
+or newer.
+
+```sh
+make build                # ./bin/gpu, next to ./bin/gpuctl and ./bin/mock-supplier
+# or
+go install ./cmd/gpu      # into $(go env GOPATH)/bin
+echo "$KEY" | ./bin/gpu login --stdin --api-base http://localhost:8080/v1
+```
+
+Both builds are named `gpu` and read the same `~/.config/gpu/credentials.json`.
+If you use GPU.ai's hosted platform from the same machine, keep the source
+build at `./bin/gpu` instead of installing it on your `PATH`, and prefer the
+environment variables over `gpu login` for your own server.
+
+The server itself is not shipped as a prebuilt binary. It needs PostgreSQL and
+Redis beside it, so Docker Compose stays the supported way to run it.
 
 See [docs/cli.md](docs/cli.md) for every command.
 
