@@ -56,11 +56,25 @@ func TestTraitsForUnknownIsZero(t *testing.T) {
 // and generic is the zero value (container-native, fast, no disk forwarding,
 // certified-image capable).
 func TestBuiltinTraits(t *testing.T) {
-	if got, want := TraitsFor("vultr"), (Traits{SlowBoot: true, VM: true, ProvisioningEstimate: 5 * time.Minute}); got != want {
+	if got, want := TraitsFor("vultr"), (Traits{SlowBoot: true, VM: true, Billed: true, ProvisioningEstimate: 5 * time.Minute}); got != want {
 		t.Errorf("TraitsFor(vultr) = %+v, want %+v", got, want)
+	}
+	if got, want := TraitsFor("gpuai"), (Traits{Billed: true, NonNormalizable: true}); got != want {
+		t.Errorf("TraitsFor(gpuai) = %+v, want %+v", got, want)
 	}
 	if got := TraitsFor("generic"); got != (Traits{}) {
 		t.Errorf("TraitsFor(generic) = %+v, want zero value", got)
+	}
+}
+
+// TestBilled pins which adapters mark their capacity as real and billed. The
+// generic adapter serves the mock supplier, so it must read false: the
+// no-account quickstart is never labelled as costing money.
+func TestBilled(t *testing.T) {
+	for name, want := range map[string]bool{"gpuai": true, "vultr": true, "generic": false, "": false, "unknown": false} {
+		if got := Billed(name); got != want {
+			t.Errorf("Billed(%q) = %v, want %v", name, got, want)
+		}
 	}
 }
 

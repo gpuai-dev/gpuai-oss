@@ -46,6 +46,11 @@ type PricingRow struct {
 	PricePerHour float64 `json:"price_per_hour"`
 	Available    int     `json:"available"`
 	InstantBoot  bool    `json:"instant_boot"`
+	// Billed is true when launching this row rents real hardware that is
+	// charged to an account the operator connected to the server. false for
+	// free capacity such as the mock supplier, for capacity whose cost the
+	// server cannot know, and for servers that predate the field.
+	Billed bool `json:"billed"`
 	// Community marks supplier-owned community-tier capacity (softer SLA) —
 	// a capacity attribute, never supplier identity.
 	Community bool `json:"community"`

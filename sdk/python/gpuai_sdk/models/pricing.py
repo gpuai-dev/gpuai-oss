@@ -42,7 +42,9 @@ class Pricing(BaseModel):
     disk_configurable: Optional[StrictBool] = Field(default=None, description="true when a launch of this offering may choose its own disk size via the create request's disk_gb. A distinguishing field in the offer merge — configurable and fixed-disk capacity for the same SKU stay separate rows.")
     disk_price_per_gb_hour: Optional[Union[StrictFloat, StrictInt]] = Field(default=None, description="Price of one GB of instance disk beyond instance_disk_gb, per hour, for launches of this offering. A launch requesting disk_gb above instance_disk_gb is priced approximately price_per_hour + (disk_gb − instance_disk_gb) × disk_price_per_gb_hour (the exact rate folds disk into one cent-rounded hourly price). 0 when the offering is not disk-configurable, or when disk above the included allowance is currently free.")
     capacity_class: Optional[StrictStr] = Field(default=None, description="per-offering capacity classification — \"secure\" for datacenter-operated hardware, \"community\" for supplier/peer-hosted hardware with a softer SLA. The string twin of `community`, classified per offering. May transiently be empty for cache entries written before the field existed.")
-    __properties: ClassVar[List[str]] = ["gpu_type", "gpu_count", "cpu_cores", "ram_gb", "storage_gb", "region", "tier", "price_per_hour", "available", "instant_boot", "community", "instance_disk_gb", "disk_configurable", "disk_price_per_gb_hour", "capacity_class"]
+    offering_id: Optional[StrictStr] = Field(default=None, description="Opaque identifier of this exact offering. Pass it as `offering_id` on POST /v1/instances to pin a launch to this row, so the launch never lands on a different or pricier one. It is not stable over time. It changes when the underlying offer changes, and a pin whose offering has left the catalog fails with `offering_unavailable` instead of placing elsewhere. Read it from a fresh GET /v1/pricing shortly before launching.")
+    billed: Optional[StrictBool] = Field(default=None, description="true when launching this offering rents real hardware that is charged to an account the operator connected to this server, at about price_per_hour for as long as the instance runs. false for capacity that is free to launch, such as the mock supplier, and for capacity whose cost this server cannot know. Free and billed capacity for the same GPU type stay separate rows. Clients should show the price and ask before launching a billed offering.")
+    __properties: ClassVar[List[str]] = ["gpu_type", "gpu_count", "cpu_cores", "ram_gb", "storage_gb", "region", "tier", "price_per_hour", "available", "instant_boot", "community", "instance_disk_gb", "disk_configurable", "disk_price_per_gb_hour", "capacity_class", "offering_id", "billed"]
 
     @field_validator('tier')
     def tier_validate_enum(cls, value):
@@ -126,7 +128,9 @@ class Pricing(BaseModel):
             "instance_disk_gb": obj.get("instance_disk_gb"),
             "disk_configurable": obj.get("disk_configurable"),
             "disk_price_per_gb_hour": obj.get("disk_price_per_gb_hour"),
-            "capacity_class": obj.get("capacity_class")
+            "capacity_class": obj.get("capacity_class"),
+            "offering_id": obj.get("offering_id"),
+            "billed": obj.get("billed")
         })
         return _obj
 

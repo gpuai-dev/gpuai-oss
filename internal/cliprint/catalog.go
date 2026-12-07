@@ -71,7 +71,7 @@ func Pricing(format string, w io.Writer, items []apiclient.PricingRow) error {
 		return enc.Encode(items)
 	case FormatTable:
 		tw := tabwriter.NewWriter(w, 0, 0, 2, ' ', 0)
-		fmt.Fprintln(tw, "GPU TYPE\tCOUNT\tVCPU\tRAM (GB)\tDISK (GB)\tREGION\tTIER\tCOST/HR\tAVAILABLE\tBOOT\tSOURCE\tENV\tTYPE")
+		fmt.Fprintln(tw, "GPU TYPE\tCOUNT\tVCPU\tRAM (GB)\tDISK (GB)\tREGION\tTIER\tCOST/HR\tAVAILABLE\tBOOT\tSOURCE\tENV\tTYPE\tBILLED")
 		for _, p := range items {
 			boot := "instant"
 			if !p.InstantBoot {
@@ -100,10 +100,17 @@ func Pricing(format string, w io.Writer, items []apiclient.PricingRow) error {
 			if p.DiskConfigurable && diskCell != "-" {
 				diskCell += "+"
 			}
-			fmt.Fprintf(tw, "%s\t%d\t%s\t%s\t%s\t%s\t%s\t$%.2f\t%d\t%s\t%s\t%s\t%s\n",
+			// BILLED marks rows whose launch spends real money on an account
+			// connected to the server. "-" is not a promise of free capacity:
+			// the server cannot know what a generic supplier charges.
+			billed := "-"
+			if p.Billed {
+				billed = "yes"
+			}
+			fmt.Fprintf(tw, "%s\t%d\t%s\t%s\t%s\t%s\t%s\t$%.2f\t%d\t%s\t%s\t%s\t%s\t%s\n",
 				p.GPUType, p.GPUCount, specCell(p.CPUCores), specCell(p.RAMGB), diskCell,
 				p.Region, p.Tier, p.PricePerHour, p.Available, boot, source,
-				envLabel(p), deploymentLabel(p.DeploymentType))
+				envLabel(p), deploymentLabel(p.DeploymentType), billed)
 		}
 		if err := tw.Flush(); err != nil {
 			return err

@@ -150,6 +150,13 @@ type Pricing struct {
 	PricePerHour float64 `json:"price_per_hour"`
 	Available    int     `json:"available"`
 	InstantBoot  bool    `json:"instant_boot"`
+	// Billed is true when a launch of this row rents real hardware that is
+	// charged to an account the operator connected, and false for capacity
+	// that is free to launch (the mock supplier) or whose cost gpuctl cannot
+	// know. A provider ATTRIBUTE, not provider identity. It is a
+	// distinguishing field, so free and billed capacity for the same SKU stay
+	// separate rows and a client can ask before spending.
+	Billed bool `json:"billed"`
 	// Community marks community-supplied capacity (supplier-owned hardware) —
 	// a provider ATTRIBUTE, not provider identity, like InstantBoot. The field
 	// is named `community` (never `supplier_*`, which trips bannedKeysRe); it is
@@ -325,6 +332,8 @@ func (deps PublicDeps) handleListGPUTypes(w http.ResponseWriter, r *http.Request
 // appended in turn so older cursors remain prefix-compatible. The class is
 // needed beyond comm only for the pre-field cache window, where a "" class
 // row and a resolved-class row share the same comm bit but are distinct rows.
+// A billed row appends one more segment, so every other row's key is
+// unchanged and a billed row sorts directly after its free twin.
 func pricingCursorKey(p Pricing) string {
 	boot, comm := "0", "0"
 	if p.InstantBoot {
@@ -333,8 +342,12 @@ func pricingCursorKey(p Pricing) string {
 	if p.Community {
 		comm = "1"
 	}
-	return fmt.Sprintf("%s|%s|%s|%04d|%013.2f|%s|%s|%s",
+	key := fmt.Sprintf("%s|%s|%s|%04d|%013.2f|%s|%s|%s",
 		p.GPUType, p.Region, p.Tier, p.GPUCount, p.PricePerHour, boot, comm, p.CapacityClass)
+	if p.Billed {
+		key += "|billed"
+	}
+	return key
 }
 
 // handleListPricing serves GET /v1/pricing (no auth).
@@ -494,6 +507,8 @@ type pricingOfferKey struct {
 	certifiedImage   bool
 	deploymentType   string
 	diskConfigurable bool
+	// billed keeps free and billed capacity for one SKU in separate rows.
+	billed bool
 }
 
 // pricingOfferAgg accumulates the offers merged under one pricingOfferKey.
@@ -569,7 +584,7 @@ func pricingTieBreak(o availability.AvailableOffering, a *pricingOfferAgg) bool 
 func mergePricingOffers(offerings []availability.AvailableOffering, includeUnavailable bool) []Pricing {
 	merged := map[pricingOfferKey]*pricingOfferAgg{}
 	for _, o := range offerings {
-		k := pricingOfferKey{o.GPUModel, o.GPUCount, o.Region, o.Tier, o.InstantBoot, o.Community, o.CapacityClass, o.CertifiedImage, o.DeploymentType, o.DiskConfigurable}
+		k := pricingOfferKey{o.GPUModel, o.GPUCount, o.Region, o.Tier, o.InstantBoot, o.Community, o.CapacityClass, o.CertifiedImage, o.DeploymentType, o.DiskConfigurable, o.Billed}
 		a := merged[k]
 		if a == nil {
 			a = &pricingOfferAgg{}
@@ -644,6 +659,7 @@ func mergePricingOffers(offerings []availability.AvailableOffering, includeUnava
 			PricePerHour:       a.price,
 			Available:          a.available,
 			InstantBoot:        k.instantBoot,
+			Billed:             k.billed,
 			Community:          k.community,
 			CapacityClass:      k.capacityClass,
 			CertifiedImage:     k.certifiedImage,

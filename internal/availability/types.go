@@ -36,6 +36,13 @@ type AvailableOffering struct {
 	StockStatus    string  `json:"stock_status"`
 	AvgUptimePct   float64 `json:"avg_uptime_pct"`
 	InstantBoot    bool    `json:"instant_boot"`
+	// Billed marks an offering whose launch rents real hardware charged to an
+	// account the operator connected (provider.Billed, computed at cache-write
+	// time). Like InstantBoot it is a provider ATTRIBUTE that survives the
+	// strip: it says that a launch costs real money, never which supplier is
+	// paid. Cache entries written before the field existed unmarshal to false
+	// and self-heal within one poll cycle (~30s).
+	Billed bool `json:"billed"`
 	// Community is the second instance of the attribute-survives-the-strip
 	// pattern (see InstantBoot above): a boolean CLASS marking
 	// community-supplied capacity (supplier-owned hardware), computed at
@@ -685,6 +692,7 @@ func ToAvailableOffering(o provider.GPUOffering, markupPct, minMarkupPct, costDi
 		StockStatus:                 o.StockStatus,
 		AvgUptimePct:                avgUptime,
 		InstantBoot:                 provider.InstantBoot(o.Provider),
+		Billed:                      provider.Billed(o.Provider),
 		Community:                   capacityClass == provider.CapacityClassCommunity,
 		CapacityClass:               capacityClass,
 		ProvisioningEstimateMinutes: provisioningEstimateMinutes(o),

@@ -81,6 +81,9 @@ func TestNoUpstreamLeakage_Catalog(t *testing.T) {
 		// new wire fields on both catalog shapes.
 		public.GPUType{GPUType: "h100_sxm", VRAMGB: 80, CPUCores: 26, RAMGB: 200, StorageGB: 512},
 		public.Pricing{GPUType: "h100_sxm", Region: "us-west", Tier: "on_demand", PricePerHour: 2.5, Available: 8, CPUCores: 26, RAMGB: 200, StorageGB: 512},
+		// A billed Pricing row. `billed` says that a launch costs real money,
+		// never which supplier is paid, so it must NOT trip bannedKeysRe.
+		public.Pricing{GPUType: "rtx_4090", Region: "us-east", Tier: "on_demand", PricePerHour: 0.44, Available: 2, Billed: true},
 	}
 	for _, r := range rows {
 		b, err := json.Marshal(r)

@@ -208,3 +208,29 @@ func TestCatalog_JSON_SpecRoundTrip(t *testing.T) {
 		t.Errorf("pricing specs did not round-trip: %+v", gotPR)
 	}
 }
+
+// TestPricing_Table_BilledColumn asserts the table marks rows whose launch
+// spends real money, and leaves the others unmarked.
+func TestPricing_Table_BilledColumn(t *testing.T) {
+	rows := []apiclient.PricingRow{
+		{GPUType: "rtx_4090", GPUCount: 1, Region: "local", Tier: "on_demand", PricePerHour: 0.35, Available: 4, InstantBoot: true},
+		{GPUType: "rtx_4090", GPUCount: 1, Region: "us-east", Tier: "on_demand", PricePerHour: 0.44, Available: 2, InstantBoot: true, Billed: true},
+	}
+	var buf bytes.Buffer
+	if err := Pricing(FormatTable, &buf, rows); err != nil {
+		t.Fatalf("Pricing: %v", err)
+	}
+	lines := strings.Split(strings.TrimSpace(buf.String()), "\n")
+	if len(lines) < 3 {
+		t.Fatalf("table has %d lines:\n%s", len(lines), buf.String())
+	}
+	if !strings.HasSuffix(strings.TrimSpace(lines[0]), "BILLED") {
+		t.Errorf("header lacks the BILLED column: %q", lines[0])
+	}
+	if !strings.HasSuffix(strings.TrimSpace(lines[1]), "-") {
+		t.Errorf("free row is not marked \"-\": %q", lines[1])
+	}
+	if !strings.HasSuffix(strings.TrimSpace(lines[2]), "yes") {
+		t.Errorf("billed row is not marked \"yes\": %q", lines[2])
+	}
+}

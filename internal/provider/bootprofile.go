@@ -35,6 +35,11 @@ type Traits struct {
 	// ProvisionRequest.ContainerDiskGB. Opt-in on purpose: a wrong entry hands
 	// a customer a different disk than they asked for and paid for.
 	ConfigurableDisk bool
+	// Billed marks an adapter whose launches rent real hardware that is
+	// charged to an account the operator connected. Published per offering as
+	// billed=true so a client can show the price and ask before launching. It
+	// says that money is spent, never where.
+	Billed bool
 	// ProvisioningEstimate is the typical create-to-ready wall clock, shown to
 	// customers before launch and used to size the provisioning poll budget.
 	// Zero means defaultProvisioningEstimate (a container start).
@@ -50,7 +55,13 @@ var (
 	traitsByName = map[string]Traits{
 		// Cloud GPU VMs booted from a driver-preconfigured OS image; the
 		// engine's VM bootstrap rides cloud-init user_data.
-		"vultr": {SlowBoot: true, VM: true, ProvisioningEstimate: 5 * time.Minute},
+		"vultr": {SlowBoot: true, VM: true, Billed: true, ProvisioningEstimate: 5 * time.Minute},
+		// GPU.ai's hosted platform through its public API. Container-native;
+		// boot time varies per offering, so slow rows carry their own
+		// estimate. Every launch is charged to the connected GPU.ai account.
+		// The platform boots its own default image, which this server does
+		// not choose, so launches that name an environment go elsewhere.
+		"gpuai": {Billed: true, NonNormalizable: true},
 	}
 )
 
@@ -138,6 +149,14 @@ func FeaturedPartner(providerName string) bool {
 // publishes it per offering as disk_configurable.
 func ConfigurableDisk(providerName string) bool {
 	return TraitsFor(providerName).ConfigurableDisk
+}
+
+// Billed reports whether a launch on the named provider rents real hardware
+// that is charged to an account the operator connected. Opt-in: the mock
+// supplier and any unclassified adapter read false. A generic supplier that
+// charges for its machines also reads false, because gpuctl cannot know.
+func Billed(providerName string) bool {
+	return TraitsFor(providerName).Billed
 }
 
 // defaultProvisioningEstimate is the create-to-ready time assumed for fast
