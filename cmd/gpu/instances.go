@@ -137,6 +137,7 @@ func newInstancesCreateCmd() *cobra.Command {
 		diskGB             int
 		autoTerminateHours int
 		waitTimeout        time.Duration
+		yes                bool
 	)
 	cmd := &cobra.Command{
 		Use:         "create",
@@ -153,7 +154,11 @@ func newInstancesCreateCmd() *cobra.Command {
 			"is skipped. Adjust with --max-price, or pass --max-price 0 to launch uncapped.\n\n" +
 			"A pin locks the machine, not the rate — the catalog row is a quote and the supplier's " +
 			"price can move under it. Pass --viewed-price with the rate you decided on and a launch-time price " +
-			"above it fails with the new price instead of proceeding at it.",
+			"above it fails with the new price instead of proceeding at it.\n\n" +
+			"Billed capacity: when the launch can land on an offering marked billed in `gpu pricing` " +
+			"(real hardware charged to an account connected to the server), the CLI shows the hourly " +
+			"price and asks before creating anything. Pass --yes to confirm without the prompt, which " +
+			"scripts must do. Launches on free capacity such as the mock supplier are not asked.",
 		RunE: func(cmd *cobra.Command, args []string) error {
 			if gpuType == "" {
 				return fmt.Errorf("--type/-t is required (e.g., --type h100_sxm)")
@@ -302,6 +307,14 @@ func newInstancesCreateCmd() *cobra.Command {
 						"Unpinned launch: no matching capacity is listed right now to derive a price cap — proceeding uncapped (final rate is set at placement).")
 				}
 			}
+			// Money gate: a launch that can land on billed capacity shows its
+			// price and needs an explicit yes before anything is created.
+			if err := confirmBilledLaunch(cmd.Context(), cmd, deps.Client, billedLaunch{
+				gpuType: gpuType, gpuCount: gpuCount, region: region, tier: tier,
+				offeringID: offeringID, cap: req.MaxPricePerHour,
+			}, yes); err != nil {
+				return err
+			}
 			op, opID, err := deps.Client.CreateInstance(cmd.Context(), req)
 			if err != nil {
 				return mapClientError(err)
@@ -413,6 +426,8 @@ func newInstancesCreateCmd() *cobra.Command {
 			"runs — provisioning is not counted — and gpu instances get shows the "+
 			"resulting deadline. Enforced by the platform, not by this CLI: it still fires if this "+
 			"process is gone, which is the point for unattended runs.")
+	cmd.Flags().BoolVarP(&yes, "yes", "y", false,
+		"Confirm a billed launch without the prompt (needed when stdin is not a terminal)")
 	cmd.Flags().DurationVar(&waitTimeout, "wait-timeout", 5*time.Minute,
 		"How long to poll the operation; 0 = don't poll, just print operation_id")
 	return cmd

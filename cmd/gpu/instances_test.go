@@ -108,34 +108,37 @@ func TestInstancesCreate_PriceCapContract(t *testing.T) {
 		// before the field existed.
 		wantViewed *float64
 		wantPin    string
-		wantHits   int // expected /pricing calls
-		wantErr    bool
+		// wantHits is the expected number of /pricing calls. Every launch
+		// reads the catalog once for the billed-capacity check; a launch that
+		// derives its default cap reads it a second time.
+		wantHits int
+		wantErr  bool
 	}{
 		{name: "default caps at cheapest match",
-			args: []string{}, wantCap: f64p(2.0), wantHits: 1},
+			args: []string{}, wantCap: f64p(2.0), wantHits: 2},
 		{name: "disk uplift folds into the default cap",
-			args: []string{"--disk", "200"}, wantCap: f64p(2.1), wantHits: 1},
+			args: []string{"--disk", "200"}, wantCap: f64p(2.1), wantHits: 2},
 		{name: "non-cent-aligned disk fold ceils to the next cent",
-			args: []string{"-t", "l40s", "--disk", "200"}, wantCap: f64p(2.31), wantHits: 1},
+			args: []string{"-t", "l40s", "--disk", "200"}, wantCap: f64p(2.31), wantHits: 2},
 		{name: "larger nodes qualify when no exact-count row exists",
-			args: []string{"--count", "4"}, wantCap: f64p(10.0), wantHits: 1},
+			args: []string{"--count", "4"}, wantCap: f64p(10.0), wantHits: 2},
 		{name: "explicit zero opts out",
-			args: []string{"--max-price", "0"}, wantCap: nil, wantHits: 0},
+			args: []string{"--max-price", "0"}, wantCap: nil, wantHits: 1},
 		{name: "explicit cap passes through",
-			args: []string{"--max-price", "1.5"}, wantCap: f64p(1.5), wantHits: 0},
+			args: []string{"--max-price", "1.5"}, wantCap: f64p(1.5), wantHits: 1},
 		{name: "negative cap is a validation error",
 			args: []string{"--max-price", "-1"}, wantErr: true},
 		{name: "pinned launch derives no cap",
-			args: []string{"--offering-id", "aaa"}, wantCap: nil, wantPin: "aaa", wantHits: 0},
+			args: []string{"--offering-id", "aaa"}, wantCap: nil, wantPin: "aaa", wantHits: 1},
 		// The viewed price is a separate contract from the cap: it can
 		// only refuse a launch whose price moved, never authorize a bigger buy,
 		// so it rides alongside the pin without becoming one.
 		{name: "viewed price rides the pin without becoming a cap",
 			args:    []string{"--offering-id", "aaa", "--viewed-price", "2.0"},
-			wantCap: nil, wantViewed: f64p(2.0), wantPin: "aaa", wantHits: 0},
+			wantCap: nil, wantViewed: f64p(2.0), wantPin: "aaa", wantHits: 1},
 		{name: "zero viewed price is not sent",
 			args:    []string{"--offering-id", "aaa", "--viewed-price", "0"},
-			wantCap: nil, wantViewed: nil, wantPin: "aaa", wantHits: 0},
+			wantCap: nil, wantViewed: nil, wantPin: "aaa", wantHits: 1},
 		{name: "negative viewed price is a validation error",
 			args: []string{"--viewed-price", "-1"}, wantErr: true},
 	}
