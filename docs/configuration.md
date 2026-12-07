@@ -53,10 +53,13 @@ they also need both variables.
 | `SUPPLIER_OAUTH_CLIENT_ID_<SLUG>` | empty | OAuth2 client-credentials ID for one generic supplier. `<SLUG>` is the slug in upper case with dashes as underscores (`acme-gpu` becomes `ACME_GPU`). Takes precedence over that supplier's `api_key`. |
 | `SUPPLIER_OAUTH_CLIENT_SECRET_<SLUG>` | empty | The matching client secret. |
 | `SUPPLIER_OAUTH_TOKEN_URL_<SLUG>` | `<base_url>/oauth/token` | Token endpoint for that supplier. |
+| `GPUAI_CLOUD_API_KEY` | empty | API key for GPU.ai's hosted platform. Enables the built-in `gpuai` adapter, which rents real GPUs and bills that account's GPU.ai balance. Empty leaves it unregistered, with no calls to GPU.ai. `gpu login --cloud` writes it. It is not `GPUAI_API_KEY`, which is the key of your own gpuctl for the CLI, SDKs and MCP server, and gpuctl never reads that one. Not used while `FRP_TOKEN` is set. See [suppliers.md](suppliers.md#the-gpuai-adapter). |
+| `GPUAI_CLOUD_API_BASE` | `https://api.gpu.ai/v1` | Hosted API the `gpuai` adapter calls. For testing against a stand-in. This is not `GPUAI_API_BASE`, which is the address of your gpuctl for the CLI, SDKs and MCP server. |
+| `GPUAI_CLOUD_AUTO_TERMINATE_HOURS` | `0` (no limit) | Runtime limit, 1 to 720 hours, sent with every launch on the `gpuai` adapter. GPU.ai enforces it on its side, so a machine stops billing after that many hours even if this server has lost its database or is gone. An invalid value stops gpuctl at startup. |
 | `VULTR_API_KEY` | empty | Enables the Vultr adapter. Empty leaves it unregistered. |
 | `VULTR_MAX_INSTANCES` | `15` | Mirrors the instance cap Vultr enforces on the account. `0` disables the guard. |
 | `VULTR_MAX_MONTHLY_COST_USD` | `4000` | Mirrors the monthly cost cap Vultr enforces on the account. `0` disables the guard. |
-| `PROVIDERS_DISABLED` | empty | Comma-separated adapter names (`generic`, `vultr`). A disabled adapter leaves the catalog and placement, but stays registered so existing instances can still be read and terminated. |
+| `PROVIDERS_DISABLED` | empty | Comma-separated adapter names (`generic`, `gpuai`, `vultr`). A disabled adapter leaves the catalog and placement, but stays registered so existing instances can still be read and terminated. |
 
 ### `GENERIC_SUPPLIERS`
 
@@ -88,8 +91,8 @@ that table directly are used too.
 ## Pricing
 
 Prices pass through from suppliers unchanged by default. Per-adapter variables
-take the adapter name in upper case as `<NAME>`, for example `VULTR` or
-`GENERIC`.
+take the adapter name in upper case as `<NAME>`, for example `VULTR`, `GPUAI`
+or `GENERIC`.
 
 | Variable | Default | Description |
 | --- | --- | --- |
@@ -205,7 +208,7 @@ and [mcp.md](mcp.md).
 
 | Variable | Used by | Description |
 | --- | --- | --- |
-| `GPUAI_API_KEY` | CLI, SDKs, MCP | API key. Required by the MCP server. |
+| `GPUAI_API_KEY` | CLI, SDKs, MCP | API key of your gpuctl, from `gpuctl apikey create`. Required by the MCP server. Not the GPU.ai account key, which is `GPUAI_CLOUD_API_KEY` and is read only by gpuctl. |
 | `GPUAI_API_BASE` | CLI, SDKs, MCP | API base URL including `/v1`. Defaults to `http://localhost:8080/v1`. |
 | `GPUAI_REGISTRY_PASSWORD` | CLI | Password for `gpu registry-credentials add`. |
 | `XDG_CONFIG_HOME` | CLI | Where `gpu login` stores credentials (`$XDG_CONFIG_HOME/gpu/credentials.json`, else `~/.config/gpu/credentials.json`). |

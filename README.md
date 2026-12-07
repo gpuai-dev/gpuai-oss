@@ -21,7 +21,7 @@ services removed.
 | Component | Path | Description |
 | --- | --- | --- |
 | `gpuctl` | `cmd/gpuctl` | The server. Serves the `/v1` API and runs the background workers that poll supplier availability, drive provisioning, check instance health and reconcile drift. Needs PostgreSQL and Redis. |
-| Supplier framework | `internal/provider` | The adapter interface plus two adapters. `generic` talks to any supplier that implements the Generic Supplier API. `vultr` is an example adapter for a real cloud. |
+| Supplier framework | `internal/provider` | The adapter interface plus three adapters. `generic` talks to any supplier that implements the Generic Supplier API. `gpuai` rents real GPUs from GPU.ai and stays off until you connect an account. `vultr` is an example adapter for a real cloud. |
 | Mock supplier | `examples/mock-supplier` | A reference implementation of the Generic Supplier API that runs each instance as a small SSH container on your Docker host. The quickstart uses it. |
 | `gpu` CLI | `cmd/gpu` | Command-line client. |
 | SDKs | `sdk/python`, `sdk/typescript` | Clients generated from `openapi/v1.yaml`. |
@@ -120,6 +120,45 @@ The instance shows as `terminated`, and the mock supplier has removed its
 container. Stop the stack with
 `docker compose -f deploy/docker-compose.yml --profile mock down -v`.
 
+**9. Use real GPUs (optional).** Everything above ran on the mock supplier and
+cost nothing. GPU.ai is built in as a supplier and stays off until it has an
+API key. This step connects a GPU.ai account. After it, launches on GPU.ai
+offerings rent real machines and are billed to your GPU.ai balance.
+
+```sh
+make build                 # ./bin/gpu, needs Go 1.25 or newer
+./bin/gpu login --cloud
+docker compose -f deploy/docker-compose.yml --profile mock up -d
+./bin/gpu pricing -o table
+```
+
+This step uses the CLI built from this repository, because it has
+`login --cloud` and asks before a billed launch. It reads the same
+`GPUAI_API_BASE` and `GPUAI_API_KEY` you exported in step 3. `login --cloud`
+opens the GPU.ai approval page in your browser, where you can sign up if you have no account. It also prints the
+URL and a code, for a machine without a browser. The approval page lists what
+the key can do: launch, read and terminate instances, manage SSH keys and read
+the balance. It can do nothing else on your account. The key is written to
+`deploy/.env` as `GPUAI_CLOUD_API_KEY` with file mode 0600 and is never
+printed. The second command restarts gpuctl so it reads the key. GPU.ai
+offerings then appear in the catalog next to the mock ones, with `yes` in the
+`BILLED` column.
+
+```sh
+./bin/gpu instances create -t <gpu_type> --region <region> -o table
+./bin/gpu instances delete <id>
+```
+
+Before a billed launch `./bin/gpu` shows the hourly price and asks you to
+confirm. Scripts pass `--yes`. The prebuilt `gpu` does not know about `billed`
+and launches without asking, so use `./bin/gpu` while GPU.ai is connected.
+Billing runs until you terminate the instance, so terminate what you no longer
+use, and consider `GPUAI_CLOUD_AUTO_TERMINATE_HOURS` so GPU.ai ends a machine
+even if your server cannot. To go back to the mock supplier only, remove the
+`GPUAI_CLOUD_API_KEY` line from `deploy/.env` and restart gpuctl. See
+[docs/suppliers.md](docs/suppliers.md#the-gpuai-adapter) for what the adapter
+does and its limits.
+
 `scripts/e2e.sh` (or `make e2e`) runs the same flow against the API with curl.
 CI runs it on every push.
 
@@ -177,7 +216,9 @@ See [docs/cli.md](docs/cli.md) for every command.
 
 Point `GENERIC_SUPPLIERS` at suppliers that implement the Generic Supplier
 API, or set `VULTR_API_KEY` to enable the Vultr adapter, whose results vary by
-plan and region (see [docs/suppliers.md](docs/suppliers.md)). Put the values in a
+plan and region (see [docs/suppliers.md](docs/suppliers.md)). GPU.ai itself is
+a built-in supplier, connected with `gpu login --cloud` as in step 9 of the
+quickstart. Put the values in a
 `deploy/.env` file (start with `cp .env.example deploy/.env`) and restart
 with `docker compose -f deploy/docker-compose.yml up -d`. Leave out
 `--profile mock` once you no longer need the mock supplier.
@@ -187,7 +228,9 @@ GENERIC_SUPPLIERS=[{"slug":"acme-gpu","name":"Acme GPU","base_url":"https://gpu-
 ```
 
 Supplier names are kept out of API responses. Operators see them in the
-server logs.
+server logs. The catalog does say whether an offering is `billed`, which
+means launching it spends real money on an account you connected. It does not
+say which supplier is paid.
 
 ## Documentation
 
@@ -195,7 +238,7 @@ server logs.
 | --- | --- |
 | [docs/architecture.md](docs/architecture.md) | Components, the path of a launch, background loops and the data model. |
 | [docs/configuration.md](docs/configuration.md) | Every environment variable. |
-| [docs/suppliers.md](docs/suppliers.md) | The Generic Supplier API and how to write an adapter. |
+| [docs/suppliers.md](docs/suppliers.md) | The Generic Supplier API, the built-in GPU.ai adapter and how to write an adapter. |
 | [docs/self-hosting.md](docs/self-hosting.md) | TLS, backups, scaling and upgrades for a real deployment. |
 | [docs/cli.md](docs/cli.md) | The `gpu` CLI. |
 | [docs/sdk.md](docs/sdk.md) | The Python and TypeScript SDKs. |

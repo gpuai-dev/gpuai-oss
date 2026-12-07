@@ -35,6 +35,8 @@ from the one in this repository in a few ways:
 | Catalog, instances, SSH keys, operations, `instances ssh` | Work | Work |
 | Ending an instance | `gpu instances delete <id>` | `gpu instances delete <id>`, alias `terminate` |
 | `gpu instances update`, `gpu keys get` | Not available | Available |
+| `gpu login --cloud` | Not available | Available |
+| Asking before a launch on `billed` capacity | Does not ask, and has no `BILLED` column | Asks, or needs `--yes` |
 | Hosted-only commands (billing, inference, jobs, clusters and others) | Listed in `gpu --help`. On your server they answer `this server has no such endpoint`. | Not present |
 
 Both are named `gpu` and share `~/.config/gpu/credentials.json`. On a machine
@@ -71,6 +73,48 @@ echo "$GPUAI_API_KEY" | gpu login --stdin --api-base https://gpu.example.com/v1
 (`$XDG_CONFIG_HOME/gpu/credentials.json` when `XDG_CONFIG_HOME` is set). It does
 not contact the server. `gpu logout` deletes the file.
 
+### Connect a GPU.ai account
+
+`gpu login --cloud` is a different login. It does not change the credentials
+above. It connects a GPU.ai account to your gpuctl as a supplier of real GPUs.
+
+```sh
+gpu login --cloud                      # from a gpuai-oss checkout, writes deploy/.env
+gpu login --cloud --no-browser --env-file /etc/gpuctl/gpuctl.env
+```
+
+It opens the GPU.ai approval page in a browser, where you can sign up, and
+prints the URL and a code for a machine without one. After you approve, it
+stores the API key as `GPUAI_CLOUD_API_KEY` in the env file your gpuctl reads
+(`--env-file`, default `deploy/.env`). The file is left with mode 0600 and the
+key is never printed. If the API returns the account balance, the CLI prints
+it. Restart gpuctl to load the key. From then on launches on GPU.ai offerings
+are billed to your GPU.ai balance. See
+[suppliers.md](suppliers.md#the-gpuai-adapter).
+
+The key is restricted. The CLI asks GPU.ai for a key that can create, read and
+terminate instances, manage SSH keys and read the balance (`instances: write`,
+`ssh_keys: write`, `billing: read`), and nothing else. The approval page shows
+that list before you approve, and the CLI prints the access of the key it
+stored. If GPU.ai does not confirm the restriction, the CLI stops before it
+shows you a code, so nothing is approved and no key is created. To go on
+anyway, pass `--allow-full-access`. The CLI then warns before the approval and
+again after it that the stored key is unrestricted, meaning it carries the
+full API access of your account role. A key whose access differs from what was
+requested is never stored.
+
+`GPUAI_CLOUD_API_KEY` is a GPU.ai account key that only gpuctl reads. It is
+not `GPUAI_API_KEY`, which is the key of your own gpuctl for this CLI, the
+SDKs and the MCP server. Setting one never sets the other.
+
+| Flag | Meaning |
+| --- | --- |
+| `--cloud` | Run the GPU.ai login instead of storing a gpuctl key. |
+| `--env-file` | Env file to write the key to. Default `deploy/.env`. |
+| `--allow-full-access` | Store an unrestricted key if GPU.ai cannot issue a restricted one. Without it the login stops. |
+| `--no-browser` | Print the URL and code only. `GPU_BROWSER_DISABLED=1` does the same. |
+| `--login-base`, `--cloud-api-base` | GPU.ai site and API to use. For testing. |
+
 ### Precedence
 
 | Setting | Order, first match wins |
@@ -104,7 +148,9 @@ gpu environments                   # values accepted by --environment
 `gpu pricing` filters: `--gpu-type`, `--region`, `--tier`, `--instant-boot`,
 `--community`, `--certified`, `--type vm|container` and `--include-unavailable`.
 Prices are per instance per hour and cover every GPU in the instance. They are
-passed through from the supplier.
+passed through from the supplier. The `BILLED` column (`billed` in JSON) says
+`yes` for offerings whose launch rents real hardware and charges an account
+connected to the server, such as GPU.ai. The mock supplier shows `-`.
 
 ### Instances
 
@@ -137,6 +183,12 @@ operation id immediately). Useful flags:
 | `--image` | Launch your own linux/amd64 container image. Combine with `--registry-credential` for a private image, and `--env`, `--entrypoint`, `--cmd`, `--port` and `--app-port` as needed. |
 | `--disk` | Filesystem size in GB. |
 | `--auto-terminate-hours` | Terminate after N hours of running time. Enforced by the server. |
+| `-y, --yes` | Confirm a billed launch without the prompt. |
+
+When a launch can land on a billed offering, `create` prints the hourly price
+and asks before it creates anything. Without a terminal it refuses unless
+`--yes` is given. Launches that can only land on free capacity, such as the
+mock supplier, are not asked.
 
 `delete` also polls its operation (60 seconds by default).
 
@@ -188,7 +240,7 @@ gpu operations get <operation-id> --wait-timeout 10m  # wait; non-zero exit on f
 | `environments` | `GET /v1/environments` |
 | `instances list` | `GET /v1/instances` |
 | `instances get`, `ssh`, `open` | `GET /v1/instances/{id}` (`get` and `open` add `include=credentials`) |
-| `instances create` | `GET /v1/pricing` for the default price cap, `POST /v1/instances`, then `GET /v1/operations/{id}` and `GET /v1/instances/{id}` |
+| `instances create` | `GET /v1/pricing` for the billed check and the default price cap, `POST /v1/instances`, then `GET /v1/operations/{id}` and `GET /v1/instances/{id}` |
 | `instances update` | `PATCH /v1/instances/{id}` |
 | `instances delete` | `DELETE /v1/instances/{id}`, then `GET /v1/operations/{id}` |
 | `keys` | `GET\|POST /v1/ssh-keys`, `GET\|DELETE /v1/ssh-keys/{id}` |
