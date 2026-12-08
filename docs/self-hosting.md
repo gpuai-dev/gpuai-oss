@@ -74,6 +74,25 @@ gpuctl itself refuses a request body over 1 MiB with `413` and the error code
 `request_too_large`, on every route. It also closes a connection that takes
 more than 30 seconds to send a request or 60 seconds to take the response.
 
+### Failed-authentication limit
+
+gpuctl counts requests whose API key does not authenticate, per client
+address. After 30 in one minute it answers further keys from that address
+with `429` and `Retry-After` until the minute is over, without looking them
+up. A key that authenticated in the last ten minutes is never refused, so a
+client in regular use is not affected by failures from the same address.
+Requests that authenticate are not counted. The count is kept in memory by
+each replica.
+
+Behind a reverse proxy every request reaches gpuctl from the proxy's address,
+so gpuctl reads the client address from `X-Forwarded-For` when the request
+comes from a trusted proxy. By default that is any loopback or private
+address, which covers a proxy on the same host or the same Docker network.
+Both example configurations above send the header. If your proxy reaches
+gpuctl from another address, list it in `GPUCTL_TRUSTED_PROXIES`. If gpuctl
+is reachable directly from untrusted machines on a private network, set
+`GPUCTL_TRUSTED_PROXIES` to the proxy's address only, or to `none`.
+
 ## Instance connectivity
 
 By default instances are reached directly at the address and SSH port the

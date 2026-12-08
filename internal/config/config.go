@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"log/slog"
 	"math"
+	"net/netip"
 	"net/url"
 	"os"
 	"regexp"
@@ -74,6 +75,12 @@ type Config struct {
 	// private-registry passwords (REGISTRY_CREDENTIALS_KEY). Empty leaves the
 	// /v1/registry-credentials endpoints answering 503.
 	RegistryCredentialsKey string
+	// TrustedProxies are the reverse proxies whose X-Forwarded-For header
+	// is believed when working out a client address for the
+	// failed-authentication limit (GPUCTL_TRUSTED_PROXIES: comma-separated
+	// addresses and CIDR ranges, or "none"). nil (unset) means loopback and
+	// the private ranges.
+	TrustedProxies []netip.Prefix
 	// AuthzEnforce turns role authorization on instance writes from shadow
 	// (log would-deny decisions) to enforce (403) (AUTHZ_ENFORCE). Default false.
 	AuthzEnforce bool
@@ -597,6 +604,14 @@ func Load() (*Config, error) {
 		gpuaiCloudAutoTerminateHours = v
 	}
 
+	var trustedProxies []netip.Prefix
+	if v, ok := os.LookupEnv("GPUCTL_TRUSTED_PROXIES"); ok && strings.TrimSpace(v) != "" {
+		trustedProxies, err = parseTrustedProxies(v)
+		if err != nil {
+			return nil, fmt.Errorf("GPUCTL_TRUSTED_PROXIES: %w", err)
+		}
+	}
+
 	frpToken := os.Getenv("FRP_TOKEN")
 	if frpToken == "" {
 		slog.Info("FRP tunnel not configured; running in direct-connect mode")
@@ -614,6 +629,7 @@ func Load() (*Config, error) {
 		OfferingsCacheKey:      os.Getenv("OFFERINGS_CACHE_KEY"),
 		RegistryCredentialsKey: os.Getenv("REGISTRY_CREDENTIALS_KEY"),
 		AuthzEnforce:           parseBoolEnv("AUTHZ_ENFORCE", false),
+		TrustedProxies:         trustedProxies,
 
 		GenericSuppliers:       genericSuppliers,
 		SupplierOAuth:          supplierOAuth,
@@ -988,4 +1004,35 @@ func (c *Config) IsProviderDisabled(providerName string) bool {
 		return false
 	}
 	return c.DisabledProviders[strings.ToLower(providerName)]
+}
+
+// parseTrustedProxies parses GPUCTL_TRUSTED_PROXIES: a comma-separated list
+// of addresses and CIDR ranges. "none" trusts no peer and returns an empty,
+// non-nil list.
+func parseTrustedProxies(s string) ([]netip.Prefix, error) {
+	s = strings.TrimSpace(s)
+	if strings.EqualFold(s, "none") {
+		return []netip.Prefix{}, nil
+	}
+	var out []netip.Prefix
+	for _, part := range strings.Split(s, ",") {
+		part = strings.TrimSpace(part)
+		if part == "" {
+			continue
+		}
+		if p, err := netip.ParsePrefix(part); err == nil {
+			out = append(out, p.Masked())
+			continue
+		}
+		a, err := netip.ParseAddr(part)
+		if err != nil {
+			return nil, fmt.Errorf("%q is not an IP address or CIDR range", part)
+		}
+		a = a.Unmap()
+		out = append(out, netip.PrefixFrom(a, a.BitLen()))
+	}
+	if out == nil {
+		out = []netip.Prefix{}
+	}
+	return out, nil
 }

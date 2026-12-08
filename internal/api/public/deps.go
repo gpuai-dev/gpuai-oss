@@ -65,6 +65,11 @@ type PublicDeps struct {
 	// carries the key.
 	RegistryCredSealer *registrycred.Sealer
 
+	// AuthFailures limits failed API-key authentication per client address.
+	// One limiter is shared by every route. nil => no limit (tests);
+	// cmd/gpuctl always sets it.
+	AuthFailures *AuthFailureLimiter
+
 	// registryCredStore is the test seam for the registry-credential store;
 	// production falls through to DB.
 	registryCredStore registryCredentialDeps

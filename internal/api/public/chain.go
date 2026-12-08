@@ -25,7 +25,7 @@ func chain(deps PublicDeps, resource, level string) func(http.Handler) http.Hand
 	// byte-identical). The test-only PublicDepsWithAPIKeyLookup seam lets the
 	// CLI<->API integration harness drive the REAL auth chain with a fixed
 	// test key without a live Postgres.
-	auth := ApiKeyAuthMiddleware(deps.resolveAPIKeyLookup())
+	auth := ApiKeyAuthMiddlewareWithLimiter(deps.resolveAPIKeyLookup(), deps.AuthFailures)
 	return func(h http.Handler) http.Handler {
 		return RequestIDMiddleware(auth(rl.RateLimitMiddleware(RequireScope(resource, level)(h))))
 	}

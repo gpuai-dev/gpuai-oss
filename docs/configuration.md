@@ -43,6 +43,7 @@ they also need both variables.
 | `GPUCTL_LOG_FORMAT` | `json` | `json` or `text`. The `--log-format` flag overrides it. docker-compose sets `text`. |
 | `OFFERINGS_CACHE_KEY` | built-in key | Redis key for the offerings snapshot. Set a distinct value when two deployments share one Redis. |
 | `REGISTRY_CREDENTIALS_KEY` | empty | Base64 encoding of a 32-byte key that seals stored private-registry passwords. Generate one with `openssl rand -base64 32`. Empty makes `/v1/registry-credentials` answer 503. A present but malformed value stops startup. Changing it makes stored credentials unreadable. |
+| `GPUCTL_TRUSTED_PROXIES` | loopback and private ranges | Reverse proxies whose `X-Forwarded-For` header is believed when working out a client address for the failed-authentication limit. Comma-separated addresses and CIDR ranges, or `none`. A request that arrives straight from a public address is never believed. See [Failed-authentication limit](self-hosting.md#failed-authentication-limit). |
 | `AUTHZ_ENFORCE` | `false` | Role checks on instance writes. `false` logs would-deny decisions, `true` returns 403. |
 
 ## Suppliers

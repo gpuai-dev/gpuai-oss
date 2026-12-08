@@ -6,6 +6,8 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
+	"net/netip"
+	"strconv"
 	"strings"
 	"time"
 
@@ -46,6 +48,16 @@ const touchThrottle = 30 * time.Second
 //   - the parsed Scopes (consumed by RequireScope below) via withScopes;
 //   - a *APIKey populated for the rate limiter via WithAPIKey.
 func ApiKeyAuthMiddleware(lookup ApiKeyLookup) func(http.Handler) http.Handler {
+	return ApiKeyAuthMiddlewareWithLimiter(lookup, nil)
+}
+
+// ApiKeyAuthMiddlewareWithLimiter is ApiKeyAuthMiddleware with a limit on
+// failed authentication per client address (see AuthFailureLimiter). Once an
+// address has presented too many keys that do not authenticate, further keys
+// from it are answered 429 "rate_limited" with Retry-After and no database
+// lookup, except keys that authenticated recently. A nil limiter limits
+// nothing.
+func ApiKeyAuthMiddlewareWithLimiter(lookup ApiKeyLookup, failures *AuthFailureLimiter) func(http.Handler) http.Handler {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			authz := r.Header.Get("Authorization")
@@ -55,15 +67,39 @@ func ApiKeyAuthMiddleware(lookup ApiKeyLookup) func(http.Handler) http.Handler {
 				return
 			}
 			raw := strings.TrimPrefix(authz, "Bearer ")
+			hash := HashKey(raw)
+			// The client address for the failed-authentication limit. With no
+			// limiter, or no usable address, nothing is counted or refused.
+			var client netip.Addr
+			counted := false
+			if failures != nil {
+				client, counted = failures.ClientAddr(r)
+			}
+			if counted {
+				if blocked, wait := failures.Blocked(client, hash); blocked {
+					seconds := int(wait.Seconds()) + 1
+					w.Header().Set("Retry-After", strconv.Itoa(seconds))
+					WriteProblem(w, r, http.StatusTooManyRequests, "rate_limited",
+						"Too many requests with an invalid API key from this address. Retry after the indicated interval.")
+					return
+				}
+			}
+			authFailed := func() {
+				if counted && failures.Failure(client) {
+					slog.WarnContext(r.Context(), "failed-authentication limit reached; refusing further invalid keys from this address",
+						"client_addr", client.String(), "limit", AuthFailureLimit, "window", AuthFailureWindow.String())
+				}
+			}
 			if err := ParseRawKey(raw); err != nil {
+				authFailed()
 				WriteProblem(w, r, http.StatusUnauthorized, "invalid_api_key",
 					"API key is invalid")
 				return
 			}
-			hash := HashKey(raw)
 			row, err := lookup.LookupAPIKeyByHash(r.Context(), hash)
 			if err != nil {
 				if errors.Is(err, db.ErrNotFound) {
+					authFailed()
 					WriteProblem(w, r, http.StatusUnauthorized, "invalid_api_key",
 						"API key is invalid, revoked, or expired")
 					return
@@ -72,6 +108,9 @@ func ApiKeyAuthMiddleware(lookup ApiKeyLookup) func(http.Handler) http.Handler {
 				WriteProblem(w, r, http.StatusInternalServerError, "internal_error",
 					"Authentication failed; please retry")
 				return
+			}
+			if counted {
+				failures.Success(hash)
 			}
 			scopes, perr := ParseScopes(row.Scopes)
 			if perr != nil {

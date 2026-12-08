@@ -160,6 +160,7 @@ func runServe(args []string) {
 			TemplateCatalog:    templates,
 			RegistryChecker:    registrycheck.New(),
 			RegistryCredSealer: sealer,
+			AuthFailures:       public.NewAuthFailureLimiter(cfg.TrustedProxies),
 		},
 	})
 

@@ -666,3 +666,27 @@ func TestLoad_RescueCostAllowanceInvalid(t *testing.T) {
 		t.Setenv(key, "")
 	}
 }
+
+func TestParseTrustedProxies(t *testing.T) {
+	got, err := parseTrustedProxies(" 10.1.2.3, 192.168.0.0/16 ,::1,2001:db8::/32 ")
+	if err != nil {
+		t.Fatalf("parseTrustedProxies: %v", err)
+	}
+	want := []string{"10.1.2.3/32", "192.168.0.0/16", "::1/128", "2001:db8::/32"}
+	if len(got) != len(want) {
+		t.Fatalf("got %v, want %v", got, want)
+	}
+	for i := range want {
+		if got[i].String() != want[i] {
+			t.Errorf("entry %d = %s, want %s", i, got[i], want[i])
+		}
+	}
+	if none, err := parseTrustedProxies("none"); err != nil || none == nil || len(none) != 0 {
+		t.Errorf(`"none" = %v, %v; want an empty, non-nil list`, none, err)
+	}
+	for _, bad := range []string{"proxy.example.com", "10.0.0.0/33", "10.0.0.1,nope"} {
+		if _, err := parseTrustedProxies(bad); err == nil {
+			t.Errorf("parseTrustedProxies(%q) accepted, want an error", bad)
+		}
+	}
+}
