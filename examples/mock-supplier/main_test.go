@@ -113,3 +113,65 @@ func TestCreateNoCapacity(t *testing.T) {
 		t.Fatalf("create = %d %v, want 409 no_capacity", code, body)
 	}
 }
+
+// Without MOCK_API_KEY the mock must not be reachable from other machines:
+// its API starts containers on the local Docker daemon.
+func TestListenAddr(t *testing.T) {
+	for _, tc := range []struct {
+		name, listen, key string
+		want              string
+		refused           bool
+	}{
+		{"no key, default", "", "", "127.0.0.1:8080", false},
+		{"key, default", "", "k", ":8080", false},
+		{"no key, loopback IPv4", "127.0.0.1:9000", "", "127.0.0.1:9000", false},
+		{"no key, loopback IPv6", "[::1]:9000", "", "[::1]:9000", false},
+		{"no key, localhost", "localhost:9000", "", "localhost:9000", false},
+		{"no key, all interfaces", ":8080", "", "", true},
+		{"no key, all IPv4 interfaces", "0.0.0.0:8080", "", "", true},
+		{"no key, all IPv6 interfaces", "[::]:8080", "", "", true},
+		{"no key, LAN address", "192.168.1.20:8080", "", "", true},
+		{"no key, host name", "mock.example.com:8080", "", "", true},
+		{"no key, not host:port", "8080", "", "", true},
+		{"key, all interfaces", ":8080", "k", ":8080", false},
+		{"key, LAN address", "192.168.1.20:8080", "k", "192.168.1.20:8080", false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			got, err := listenAddr(tc.listen, tc.key)
+			if tc.refused {
+				if err == nil {
+					t.Fatalf("listenAddr(%q, key set: %v) = %q, want a refusal", tc.listen, tc.key != "", got)
+				}
+				return
+			}
+			if err != nil || got != tc.want {
+				t.Errorf("listenAddr = %q, %v; want %q", got, err, tc.want)
+			}
+		})
+	}
+}
+
+// With a key set, every route that reads or changes instances needs it,
+// including the debug listing. Only the liveness probe is open.
+func TestAuthCoversEveryInstanceRoute(t *testing.T) {
+	ts := newTestServer(t)
+	for _, route := range []struct{ method, path string }{
+		{http.MethodGet, "/v1/gpu/available"},
+		{http.MethodPost, "/v1/instances"},
+		{http.MethodGet, "/v1/instances/x"},
+		{http.MethodDelete, "/v1/instances/x"},
+		{http.MethodGet, "/mock/instances"},
+	} {
+		for _, token := range []string{"", "wrong", "test-key-not-secre", "test-key-not-secret-and-more"} {
+			if code, _ := call(t, ts, route.method, route.path, token, nil); code != http.StatusUnauthorized {
+				t.Errorf("%s %s with token %q: status %d, want 401", route.method, route.path, token, code)
+			}
+		}
+	}
+	if code, _ := call(t, ts, http.MethodGet, "/mock/instances", "test-key-not-secret", nil); code != http.StatusOK {
+		t.Errorf("GET /mock/instances with the key: status %d, want 200", code)
+	}
+	if code, _ := call(t, ts, http.MethodGet, "/healthz", "", nil); code != http.StatusOK {
+		t.Errorf("GET /healthz without a key: status %d, want 200", code)
+	}
+}

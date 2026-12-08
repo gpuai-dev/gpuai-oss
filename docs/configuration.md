@@ -191,8 +191,8 @@ These are read by `deploy/docker-compose.yml`, not by `gpuctl`.
 
 | Variable | Default | Description |
 | --- | --- | --- |
-| `MOCK_LISTEN` | `:8080` | Listen address. |
-| `MOCK_API_KEY` | empty | When set, every `/v1` call must send `Authorization: Bearer <MOCK_API_KEY>`. |
+| `MOCK_LISTEN` | `:8080` with `MOCK_API_KEY` set, `127.0.0.1:8080` without | Listen address. Without `MOCK_API_KEY` only a loopback address is accepted, and the mock refuses to start on any other. |
+| `MOCK_API_KEY` | empty | When set, every `/v1` and `/mock` call must send `Authorization: Bearer <MOCK_API_KEY>`. The mock can start containers on the local Docker daemon, so set a key before listening anywhere but loopback. |
 | `MOCK_RUNTIME` | `docker` when the Docker socket exists, else `simulated` | `docker` runs each instance as an sshd container. `simulated` only tracks state. |
 | `MOCK_DOCKER_HOST` | `/var/run/docker.sock` | Docker Engine socket. |
 | `MOCK_INSTANCE_IMAGE` | `gpuai-oss-mock-instance:latest` | Image run per instance, built from `examples/mock-supplier/instance`. |

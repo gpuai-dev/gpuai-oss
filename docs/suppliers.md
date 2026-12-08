@@ -201,6 +201,10 @@ on the host. It reports `running` with `ip` and `ssh_port` once sshd answers,
 and removes the container on `DELETE`. `GET /mock/instances` lists everything
 it created.
 
+The mock is a test tool with access to the Docker socket. Without
+`MOCK_API_KEY` it only listens on a loopback address and refuses to start on
+any other. See its [README](../examples/mock-supplier/README.md).
+
 It returns the no-capacity error when no offering matches or the stock is
 used up, so it is also a reference for the error contract. Its environment
 variables are listed in [configuration.md](configuration.md#mock-supplier).

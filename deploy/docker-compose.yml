@@ -93,8 +93,9 @@ services:
       MOCK_PUBLIC_IP: ${MOCK_PUBLIC_IP:-127.0.0.1}
       MOCK_PUBLISH_IP: ${MOCK_PUBLISH_IP:-127.0.0.1}
     ports:
-      # Exposed for inspection: GET /mock/instances lists every instance the
-      # mock created, including terminated ones.
+      # Exposed for inspection on loopback only: GET /mock/instances lists
+      # every instance the mock created, including terminated ones. It needs
+      # "Authorization: Bearer mock-supplier-dev-key".
       - "127.0.0.1:${MOCK_HOST_PORT:-8081}:8080"
     volumes:
       # The mock starts and removes instance containers on this Docker daemon.

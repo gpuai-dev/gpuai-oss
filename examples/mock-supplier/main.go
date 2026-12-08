@@ -20,9 +20,13 @@
 //
 // Configuration (environment):
 //
-//	MOCK_LISTEN            listen address (default ":8080")
-//	MOCK_API_KEY           when set, every /v1 call must send
-//	                       "Authorization: Bearer <MOCK_API_KEY>"
+//	MOCK_LISTEN            listen address (default ":8080" with MOCK_API_KEY
+//	                       set, "127.0.0.1:8080" without)
+//	MOCK_API_KEY           when set, every /v1 and /mock call must send
+//	                       "Authorization: Bearer <MOCK_API_KEY>". Without
+//	                       it the mock only starts on a loopback address:
+//	                       anyone who can reach it can start containers on
+//	                       this machine's Docker daemon
 //	MOCK_RUNTIME           "docker" (default when the Docker socket exists)
 //	                       or "simulated"
 //	MOCK_DOCKER_HOST       Docker Engine socket (default /var/run/docker.sock)
@@ -43,6 +47,7 @@ package main
 import (
 	"context"
 	"crypto/rand"
+	"crypto/subtle"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
@@ -174,11 +179,19 @@ func main() {
 		instances:  map[string]*instance{},
 	}
 
-	addr := os.Getenv("MOCK_LISTEN")
-	if addr == "" {
-		addr = ":8080"
+	addr, err := listenAddr(os.Getenv("MOCK_LISTEN"), s.apiKey)
+	if err != nil {
+		logger.Error("refusing to start", "error", err)
+		os.Exit(1)
 	}
-	httpSrv := &http.Server{Addr: addr, Handler: s.routes(), ReadHeaderTimeout: 10 * time.Second}
+	httpSrv := &http.Server{
+		Addr:              addr,
+		Handler:           s.routes(),
+		ReadHeaderTimeout: 10 * time.Second,
+		ReadTimeout:       30 * time.Second,
+		WriteTimeout:      2 * time.Minute,
+		IdleTimeout:       2 * time.Minute,
+	}
 
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
@@ -193,6 +206,34 @@ func main() {
 	shutdownCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 	_ = httpSrv.Shutdown(shutdownCtx)
+}
+
+// listenAddr decides where the mock listens. Its API starts and removes
+// containers on the local Docker daemon, so without MOCK_API_KEY it must not
+// be reachable from other machines: with no key it listens on loopback by
+// default, and an explicit MOCK_LISTEN that is not a loopback address is
+// refused. With a key it listens on every interface by default, which is what
+// the container image needs.
+func listenAddr(listen, apiKey string) (string, error) {
+	if listen == "" {
+		if apiKey == "" {
+			return "127.0.0.1:8080", nil
+		}
+		return ":8080", nil
+	}
+	if apiKey != "" {
+		return listen, nil
+	}
+	host, _, err := net.SplitHostPort(listen)
+	if err != nil {
+		return "", fmt.Errorf("MOCK_LISTEN %q is not host:port: %w", listen, err)
+	}
+	if ip := net.ParseIP(host); host == "localhost" || (ip != nil && ip.IsLoopback()) {
+		return listen, nil
+	}
+	return "", fmt.Errorf("MOCK_LISTEN is %q and MOCK_API_KEY is not set: without a key the mock supplier "+
+		"only listens on a loopback address, because anyone who can reach it can start containers on this "+
+		"machine. Set MOCK_API_KEY, or listen on 127.0.0.1", listen)
 }
 
 func newRuntime(logger *slog.Logger, readyDelay time.Duration) (runtime, error) {
@@ -238,7 +279,7 @@ func (s *server) routes() http.Handler {
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusOK, map[string]string{"status": "ok"})
 	})
-	mux.HandleFunc("GET /mock/instances", s.handleDebugList)
+	mux.Handle("GET /mock/instances", s.auth(http.HandlerFunc(s.handleDebugList)))
 	mux.Handle("GET /v1/gpu/available", s.auth(http.HandlerFunc(s.handleAvailable)))
 	mux.Handle("POST /v1/instances", s.auth(http.HandlerFunc(s.handleCreate)))
 	mux.Handle("GET /v1/instances/{id}", s.auth(http.HandlerFunc(s.handleStatus)))
@@ -248,7 +289,7 @@ func (s *server) routes() http.Handler {
 
 func (s *server) auth(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if s.apiKey != "" && r.Header.Get("Authorization") != "Bearer "+s.apiKey {
+		if s.apiKey != "" && subtle.ConstantTimeCompare([]byte(r.Header.Get("Authorization")), []byte("Bearer "+s.apiKey)) != 1 {
 			writeError(w, http.StatusUnauthorized, "unauthorized", "missing or invalid bearer token")
 			return
 		}

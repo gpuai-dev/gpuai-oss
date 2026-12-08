@@ -98,7 +98,7 @@ echo "  instance status: $s"
 [ "$s" = terminated ] || exit 1
 
 echo "== mock supplier view"
-up=$(curl -fsS "$MOCK/mock/instances" | json '" ".join(i["status"] for i in d["instances"] if i["instance_id"] == "'"$ID"'")')
+up=$(curl -fsS -H "Authorization: Bearer ${MOCK_API_KEY:-mock-supplier-dev-key}" "$MOCK/mock/instances" | json '" ".join(i["status"] for i in d["instances"] if i["instance_id"] == "'"$ID"'")')
 echo "  upstream status: $up"
 [ "$up" = terminated ] || exit 1
 left=$(docker ps -aq --filter label=io.gpuai-oss.mock-supplier | wc -l | tr -d ' ')
