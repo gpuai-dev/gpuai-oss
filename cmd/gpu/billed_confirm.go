@@ -82,17 +82,19 @@ func billedCandidates(rows []apiclient.PricingRow, l billedLaunch) (billed []api
 // with --yes. Launches that can only land on free capacity (the mock
 // supplier) pass straight through with no extra output.
 //
-// If the catalog cannot be read the launch is not blocked: the same server
-// is about to be asked to create the instance, and an old server that does
-// not report `billed` must keep working. A note is printed instead.
+// If the catalog cannot be read, the CLI cannot tell whether the launch is
+// billed or what it costs, so it treats the launch as billed: it needs --yes
+// or a yes at the prompt, and a script without --yes is refused before
+// anything is created.
 func confirmBilledLaunch(ctx context.Context, cmd *cobra.Command, client *apiclient.Client, l billedLaunch, yes bool) error {
 	errOut := cmd.ErrOrStderr()
 	rows, err := client.ListPricing(ctx, apiclient.ListPricingOpts{GPUType: l.gpuType, Region: l.region, Tier: l.tier})
 	if err != nil {
-		if !yes {
-			fmt.Fprintln(errOut, "Note: could not read the catalog to check whether this launch is billed.")
-		}
-		return nil
+		fmt.Fprintf(errOut, "\nCould not read prices from the server (%v),\n"+
+			"so this launch cannot be checked: it may rent a real GPU and be billed at a price not shown here.\n", err)
+		return askToLaunch(cmd, yes,
+			"Launch without seeing the price? [y/N]: ",
+			"the price of this launch could not be read, so it needs confirmation: fix the error above, or re-run with --yes to launch without seeing the price")
 	}
 	billed, freeAlso := billedCandidates(rows, l)
 	if len(billed) == 0 {
@@ -113,15 +115,25 @@ func confirmBilledLaunch(ctx context.Context, cmd *cobra.Command, client *apicli
 	if freeAlso {
 		fmt.Fprintln(errOut, "  Free capacity also matches. The cheapest capable capacity is used; pin a row with --offering-id to choose.")
 	}
+	return askToLaunch(cmd, yes,
+		"Launch and start billing? [y/N]: ",
+		"this launch is billed and needs confirmation: re-run with --yes to accept the price shown above")
+}
+
+// askToLaunch gets the yes a launch needs: --yes, or a y at the prompt on a
+// terminal. Without either it returns an error and nothing is created.
+// refusal is the error for a run with no terminal to ask on.
+func askToLaunch(cmd *cobra.Command, yes bool, prompt, refusal string) error {
+	errOut := cmd.ErrOrStderr()
 	if yes {
 		fmt.Fprintln(errOut, "Confirmed with --yes.")
 		return nil
 	}
 	in := cmd.InOrStdin()
 	if !isInteractive(in) {
-		return errors.New("this launch is billed and needs confirmation: re-run with --yes to accept the price shown above")
+		return errors.New(refusal)
 	}
-	fmt.Fprint(errOut, "Launch and start billing? [y/N]: ")
+	fmt.Fprint(errOut, prompt)
 	line, _ := bufio.NewReader(in).ReadString('\n')
 	switch strings.ToLower(strings.TrimSpace(line)) {
 	case "y", "yes":

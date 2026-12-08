@@ -25,12 +25,19 @@ var billedCatalog = []map[string]any{
 		"price_per_hour": 1.9, "available": 1, "billed": true, "offering_id": "paid-a100-eu"},
 }
 
+// pricingDown makes the fake server answer GET /pricing with a 500.
+var pricingDown bool
+
 // runCreate runs `gpu instances create` against a fake server and reports
 // whether a create request reached it.
 func runCreate(t *testing.T, stdin io.Reader, interactive bool, args ...string) (created bool, stderr string, err error) {
 	t.Helper()
 	mux := http.NewServeMux()
 	mux.HandleFunc("/pricing", func(w http.ResponseWriter, r *http.Request) {
+		if pricingDown {
+			http.Error(w, `{"title":"Internal Server Error","status":500,"code":"internal_error"}`, http.StatusInternalServerError)
+			return
+		}
 		gt, region := r.URL.Query().Get("gpu_type"), r.URL.Query().Get("region")
 		var rows []map[string]any
 		for _, row := range billedCatalog {
@@ -180,4 +187,56 @@ func TestBilledCandidates(t *testing.T) {
 	if len(billed) != 1 || billed[0].GPUCount != 4 {
 		t.Errorf("count 2: billed = %+v, want only the 4-GPU row", billed)
 	}
+}
+
+// When prices cannot be read the CLI cannot tell whether a launch is billed,
+// so it must not create anything without an explicit yes.
+func TestInstancesCreate_UnreadablePricingNeedsConfirmation(t *testing.T) {
+	pricingDown = true
+	defer func() { pricingDown = false }()
+
+	t.Run("non-interactive without --yes is refused before anything is created", func(t *testing.T) {
+		created, stderr, err := runCreate(t, strings.NewReader(""), false, "-t", "a100_80gb")
+		if err == nil || !strings.Contains(err.Error(), "--yes") {
+			t.Fatalf("err = %v, want a refusal naming --yes", err)
+		}
+		if created {
+			t.Fatal("an instance was created although its price could not be read")
+		}
+		if !strings.Contains(stderr, "Could not read prices") || !strings.Contains(stderr, "may rent a real GPU") {
+			t.Errorf("the reason was not explained:\n%s", stderr)
+		}
+	})
+	t.Run("a pinned launch is refused too", func(t *testing.T) {
+		created, _, err := runCreate(t, strings.NewReader(""), false, "-t", "a100_80gb", "--offering-id", "paid-a100")
+		if err == nil || created {
+			t.Fatalf("created = %v, err = %v; want a refusal", created, err)
+		}
+	})
+	t.Run("--yes launches", func(t *testing.T) {
+		created, stderr, err := runCreate(t, nil, false, "-t", "a100_80gb", "--yes")
+		if err != nil || !created {
+			t.Fatalf("created = %v, err = %v\n%s", created, err, stderr)
+		}
+		if !strings.Contains(stderr, "Could not read prices") {
+			t.Errorf("--yes must still say the price was not read:\n%s", stderr)
+		}
+	})
+	t.Run("prompt accepts y", func(t *testing.T) {
+		created, stderr, err := runCreate(t, strings.NewReader("y\n"), true, "-t", "a100_80gb")
+		if err != nil || !created {
+			t.Fatalf("created = %v, err = %v\n%s", created, err, stderr)
+		}
+		if !strings.Contains(stderr, "Launch without seeing the price? [y/N]") {
+			t.Errorf("no prompt shown:\n%s", stderr)
+		}
+	})
+	t.Run("prompt declines by default", func(t *testing.T) {
+		for _, answer := range []string{"\n", "n\n", ""} {
+			created, _, err := runCreate(t, strings.NewReader(answer), true, "-t", "a100_80gb")
+			if err == nil || created {
+				t.Errorf("answer %q: created = %v, err = %v; want a cancelled launch", answer, created, err)
+			}
+		}
+	})
 }

@@ -264,7 +264,7 @@ func TestInstancesCreate_PollsToSuccess(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 
 	root := newRootCmd()
-	root.SetArgs([]string{"instances", "create", "-t", "h100_sxm", "--output", "json"})
+	root.SetArgs([]string{"instances", "create", "--yes", "-t", "h100_sxm", "--output", "json"})
 	buf := &bytes.Buffer{}
 	root.SetOut(buf)
 	root.SetErr(buf)
@@ -315,7 +315,7 @@ func TestInstancesCreate_EntrypointClearMapping(t *testing.T) {
 			t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 
 			root := newRootCmd()
-			args := append([]string{"instances", "create", "-t", "h100_sxm",
+			args := append([]string{"instances", "create", "--yes", "-t", "h100_sxm",
 				"--image", "ghcr.io/acme/app:v1", "--max-price", "0",
 				"--wait-timeout", "0", "--output", "json"}, tc.args...)
 			root.SetArgs(args)

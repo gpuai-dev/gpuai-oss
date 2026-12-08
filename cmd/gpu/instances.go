@@ -163,7 +163,8 @@ func newInstancesCreateCmd() *cobra.Command {
 			"Billed capacity: when the launch can land on an offering marked billed in `gpu pricing` " +
 			"(real hardware charged to an account connected to the server), the CLI shows the hourly " +
 			"price and asks before creating anything. Pass --yes to confirm without the prompt, which " +
-			"scripts must do. Launches on free capacity such as the mock supplier are not asked.",
+			"scripts must do. Launches on free capacity such as the mock supplier are not asked. " +
+			"If prices cannot be read from the server, the launch is treated as billed and needs the same confirmation.",
 		RunE: func(cmd *cobra.Command, args []string) error {
 			if gpuType == "" {
 				return fmt.Errorf("--type/-t is required (e.g., --type h100_sxm)")

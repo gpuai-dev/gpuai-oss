@@ -47,7 +47,7 @@ func TestInstancesCreate_AutoTerminateHoursFlag(t *testing.T) {
 			root := newRootCmd()
 			// --max-price 0 opts out of the pricing round-trip so this test
 			// exercises only the field under test.
-			args := append([]string{"instances", "create", "-t", "h100_sxm",
+			args := append([]string{"instances", "create", "--yes", "-t", "h100_sxm",
 				"--region", "us-east", "--max-price", "0", "--wait-timeout", "0", "--output", "json"}, tc.args...)
 			root.SetArgs(args)
 			out, errOut := &bytes.Buffer{}, &bytes.Buffer{}

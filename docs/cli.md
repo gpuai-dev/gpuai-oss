@@ -190,6 +190,10 @@ and asks before it creates anything. Without a terminal it refuses unless
 `--yes` is given. Launches that can only land on free capacity, such as the
 mock supplier, are not asked.
 
+If the CLI cannot read prices from the server, it cannot tell whether a launch
+is billed. It then treats the launch as billed: it asks on a terminal, and a
+script must pass `--yes` to launch without seeing the price.
+
 `delete` also polls its operation (60 seconds by default).
 
 `ssh` waits for the instance to reach `running` (ten minutes by default), then
