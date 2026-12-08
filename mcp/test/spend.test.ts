@@ -58,6 +58,25 @@ const PRICING = {
       available: 3,
       instant_boot: true,
       community: false,
+      // Fixed-disk capacity: a launch cannot choose its disk size here.
+      instance_disk_gb: 500,
+      disk_configurable: false,
+      disk_price_per_gb_hour: 0,
+    },
+    {
+      // The same GPU on capacity that lets a launch choose its disk size:
+      // 100 GB included, more at $0.0002 per GB per hour.
+      gpu_type: "h100_sxm",
+      gpu_count: 1,
+      region: "us-central",
+      tier: "on_demand",
+      price_per_hour: 2.6,
+      available: 2,
+      instant_boot: true,
+      community: false,
+      instance_disk_gb: 100,
+      disk_configurable: true,
+      disk_price_per_gb_hour: 0.0002,
     },
     {
       gpu_type: "h100_sxm",
@@ -898,15 +917,96 @@ describe("unpriced requests are refused and estimated prices are enforced", () =
     expect(resolved.max_price_per_hour).toBe(3.5);
   });
 
-  it("applies no automatic ceiling when disk_gb is customized — documented, not accidental", async () => {
-    // Extra disk folds into the hourly rate, so the quoted GPU price would
-    // trip the ceiling for a non-price reason. The docs tell the user to set
-    // max_price_per_hour themselves in this case.
-    const result = await tool("gpu_instances_create").handler(
-      { gpu_type: "h100_sxm", gpu_count: 1, tier: "on_demand", disk_gb: 200 },
+  it("prices extra disk into the quote and applies it as the ceiling", async () => {
+    // disk_gb used to switch the automatic ceiling off, so a confirmed launch
+    // with a custom disk had no price bound at all. The quote now comes from
+    // capacity that can take a custom disk (us-central, not the cheaper
+    // fixed-disk us-west row) and includes the extra 150 GB:
+    // 2.60 + 150 x 0.0002 = 2.63.
+    const first = await tool("gpu_instances_create").handler(
+      { gpu_type: "h100_sxm", gpu_count: 1, tier: "on_demand", disk_gb: 250 },
       { env: ENV },
     );
-    const resolved = payload(result).resolvedParams as Record<string, unknown>;
-    expect(resolved.max_price_per_hour).toBeUndefined();
+    expect(first.isError).toBeFalsy();
+    const quote = payload(first);
+    const resolved = quote.resolvedParams as Record<string, unknown>;
+    expect(resolved.max_price_per_hour).toBe(2.63);
+    expect(resolved.quoted_price_per_hour).toBe(2.63);
+    expect(resolved.region).toBe("us-central");
+    expect(String(quote.summary)).toContain("$2.63/hr");
+    expect(String(quote.summary)).toContain("150 GB of disk beyond the 100 GB");
+
+    // The confirmed launch sends the ceiling and the disk size to the API.
+    await tool("gpu_instances_create").handler(
+      {
+        gpu_type: "h100_sxm",
+        gpu_count: 1,
+        tier: "on_demand",
+        disk_gb: 250,
+        confirmation_token: String(quote.confirmationToken),
+      },
+      { env: ENV },
+    );
+    const post = mutations().find((c) => c.pathname === "/v1/instances");
+    const body = JSON.parse(post?.body ?? "{}") as Record<string, unknown>;
+    expect(body.max_price_per_hour).toBe(2.63);
+    expect(body.disk_gb).toBe(250);
+    expect(body.region).toBe("us-central");
+  });
+
+  it("applies the plain price as the ceiling when disk_gb is within the included disk", async () => {
+    const result = await tool("gpu_instances_create").handler(
+      { gpu_type: "h100_sxm", gpu_count: 1, tier: "on_demand", disk_gb: 80 },
+      { env: ENV },
+    );
+    const quote = payload(result);
+    const resolved = quote.resolvedParams as Record<string, unknown>;
+    expect(resolved.max_price_per_hour).toBe(2.6);
+    expect(String(quote.summary)).toContain("no extra charge");
+  });
+
+  it("refuses to quote a custom disk that nothing listed can price: no token, no launch without a ceiling", async () => {
+    // a100_80gb has no disk-configurable row in the fixture.
+    const result = await tool("gpu_instances_create").handler(
+      { gpu_type: "a100_80gb", gpu_count: 1, tier: "on_demand", disk_gb: 200 },
+      { env: ENV },
+    );
+    expect(result.isError).toBe(true);
+    const text = JSON.stringify(result);
+    expect(text).not.toContain("confirmationToken");
+    expect(text).toContain("cannot be priced");
+    expect(mutations()).toHaveLength(0);
+  });
+
+  it("lets a custom disk through on the user's own ceiling, and says the disk is not priced", async () => {
+    const result = await tool("gpu_instances_create").handler(
+      {
+        gpu_type: "a100_80gb",
+        gpu_count: 1,
+        tier: "on_demand",
+        disk_gb: 200,
+        max_price_per_hour: 2,
+      },
+      { env: ENV },
+    );
+    expect(result.isError).toBeFalsy();
+    const quote = payload(result);
+    const resolved = quote.resolvedParams as Record<string, unknown>;
+    expect(resolved.max_price_per_hour).toBe(2);
+    expect(String(quote.summary)).toContain("does NOT include the disk");
+  });
+
+  it("never confirms a create without a price ceiling, whatever the parameters", async () => {
+    for (const args of [
+      { gpu_type: "h100_sxm", gpu_count: 1, tier: "on_demand" },
+      { gpu_type: "h100_sxm", gpu_count: 1, tier: "on_demand", disk_gb: 250 },
+      { gpu_type: "h100_sxm", gpu_count: 2, tier: "on_demand" },
+      { gpu_type: "h100_sxm", gpu_count: 1, tier: "on_demand", region: "us-east" },
+    ]) {
+      const result = await tool("gpu_instances_create").handler(args, { env: ENV });
+      const resolved = payload(result).resolvedParams as Record<string, unknown>;
+      expect(typeof resolved.max_price_per_hour).toBe("number");
+      expect(resolved.max_price_per_hour as number).toBeGreaterThan(0);
+    }
   });
 });

@@ -537,16 +537,17 @@ const COMMON_INSTANCE_FIELDS = {
     .optional()
     .describe(
       "Filesystem size in GB. Omit for the 100 GB default; disk beyond the allowance is priced " +
-        "into the hourly rate.",
+        "into the hourly rate, and the quote includes it. Only capacity that lets a launch " +
+        "choose its disk size can take this.",
     ),
   max_price_per_hour: z
     .number()
     .positive()
     .optional()
     .describe(
-      "Refuse to place above this whole-instance hourly price. Omit and the quoted price — " +
-        "estimated ones included — is used as the ceiling automatically, except when disk_gb " +
-        "is customized (extra disk folds into the hourly rate); set this yourself there.",
+      "Refuse to place above this whole-instance hourly price. Omit it and the quoted price is " +
+        "used as the ceiling automatically. That includes estimated prices, and the cost of " +
+        "any extra disk_gb is added first.",
     ),
 };
 
@@ -594,9 +595,11 @@ type CreateResolved = Resolved<
  *     because the price moved is recoverable, a launch that silently costs more
  *     than the user agreed to is not. This includes ESTIMATED prices — the
  *     estimate is the number the user approved, so it is the number placement
- *     is bounded by, and the summary says so. The ceiling is skipped only when
- *     disk_gb is set, since extra disk folds into the hourly rate and would
- *     trip the ceiling for a reason that has nothing to do with price drift.
+ *     is bounded by, and the summary says so. A launch that sets disk_gb is
+ *     bounded too: extra disk folds into the hourly rate, so the quote is
+ *     taken from capacity that lets a launch choose its disk size and the cost
+ *     of the extra disk is added before the price becomes the ceiling. Every
+ *     confirmed launch therefore carries a ceiling.
  *
  * And one refusal: when nothing could be priced at all, this THROWS rather
  * than returning a quote. A summary reading "no price could be resolved" is
@@ -689,24 +692,70 @@ async function quoteCreate(
   extraParams: Record<string, unknown> = {},
 ): Promise<Quote> {
   await assertSshKeysAttachable(args, config);
-  const rows = await collectPricing(config, {
+  const allRows = await collectPricing(config, {
     gpuType: args.gpu_type,
     region: args.region,
     tier: args.tier,
   });
-  const selection = selectOffer(rows, {
+  // A launch that sets disk_gb can only land on capacity that lets a launch
+  // choose its disk size, so only those rows can price it.
+  const rows =
+    args.disk_gb === undefined ? allRows : allRows.filter((row) => row.diskConfigurable === true);
+  const want = {
     gpuType: args.gpu_type,
     gpuCount: args.gpu_count,
     tier: args.tier,
     region: args.region,
-  });
+  };
+  let selection = selectOffer(rows, want);
+  let diskPriced = args.disk_gb !== undefined;
+  if (args.disk_gb !== undefined && selection.pricePerHour === undefined) {
+    // Nothing listed can take a custom disk size, so the disk cannot be
+    // priced. Without a price there is no ceiling to set, and a launch with
+    // neither is exactly what this tool refuses to confirm. A ceiling the user
+    // set themselves still bounds the launch, so that case goes ahead on the
+    // plain GPU price with a note.
+    if (args.max_price_per_hour === undefined) {
+      throw new QuoteUnavailableError(
+        `No capacity listed for ${args.gpu_count}x ${args.gpu_type} (${args.tier}) lets a launch ` +
+          "choose its disk size, so a launch with disk_gb cannot be priced. Leave disk_gb out, " +
+          "pick another GPU type or region from gpu_pricing_list (disk_configurable: true), or " +
+          "set max_price_per_hour yourself to bound the launch.",
+      );
+    }
+    selection = selectOffer(allRows, want);
+    diskPriced = false;
+  }
 
-  const pricePerHour = selection.pricePerHour;
-  if (pricePerHour === undefined) {
+  const gpuPricePerHour = selection.pricePerHour;
+  if (gpuPricePerHour === undefined) {
     throw new QuoteUnavailableError(
       selection.note ??
         `No pricing is currently listed for ${args.gpu_count}x ${args.gpu_type} (${args.tier}).`,
     );
+  }
+
+  // Extra disk is charged per GB per hour on top of the row's price. Add it,
+  // so the number the user approves is the number the launch is bounded by.
+  // Rounded UP to the cent: the server folds disk into one cent-rounded hourly
+  // price, and a ceiling rounded down could fail its own quote.
+  let pricePerHour = gpuPricePerHour;
+  let diskLine: string | undefined;
+  if (args.disk_gb !== undefined && diskPriced) {
+    const included = selection.offer?.instanceDiskGb ?? 0;
+    const perGbHour = selection.offer?.diskPricePerGbHour ?? 0;
+    const extraGb = Math.max(0, args.disk_gb - included);
+    pricePerHour = Math.ceil((gpuPricePerHour + extraGb * perGbHour) * 100 - 1e-9) / 100;
+    selection = { ...selection, pricePerHour };
+    diskLine =
+      extraGb > 0
+        ? `The price includes ${extraGb} GB of disk beyond the ${included} GB that comes with ` +
+          `this capacity (${args.disk_gb} GB in total).`
+        : `The ${args.disk_gb} GB disk is within what comes with this capacity, at no extra charge.`;
+  } else if (args.disk_gb !== undefined) {
+    diskLine =
+      "The price shown does NOT include the disk: nothing listed prices a custom disk size for " +
+      "this request. The launch is bounded by the max_price_per_hour you set.";
   }
 
   const region = args.region ?? selection.offer?.region;
@@ -720,7 +769,8 @@ async function quoteCreate(
   };
   delete resolved[CONFIRMATION_TOKEN_PARAM];
 
-  const autoCeiling = args.max_price_per_hour === undefined && args.disk_gb === undefined;
+  // Every launch carries a ceiling: the user's own, or the quoted price.
+  const autoCeiling = args.max_price_per_hour === undefined;
   if (autoCeiling) {
     resolved.max_price_per_hour = pricePerHour;
   }
@@ -729,6 +779,9 @@ async function quoteCreate(
     `${label}${priceLine(args.gpu_count, args.gpu_type, args.tier, region, selection)}`,
     ...extraLines,
   ];
+  if (diskLine !== undefined) {
+    lines.push(diskLine);
+  }
   if (selection.note !== undefined) {
     lines.push(selection.note);
   }
