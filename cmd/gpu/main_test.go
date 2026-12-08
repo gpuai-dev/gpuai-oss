@@ -16,7 +16,7 @@ import (
 // TestRootCmd_Subcommands verifies all declared subcommands resolve. Per
 // test cobra in-process via SetArgs, NOT subprocess.
 func TestRootCmd_Subcommands(t *testing.T) {
-	wantCommands := []string{"instances", "keys", "gpu-types", "pricing", "login", "logout", "version", "operations", "environments", "registry-credentials"}
+	wantCommands := []string{"instances", "keys", "gpu-types", "pricing", "login", "logout", "version", "operations", "environments", "registry-credentials", "star"}
 	root := newRootCmd()
 	for _, name := range wantCommands {
 		found := false

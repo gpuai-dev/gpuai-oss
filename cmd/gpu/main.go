@@ -60,6 +60,7 @@ var commandsThatSkipAuth = map[string]bool{
 	"logout":  true,
 	"version": true,
 	"help":    true,
+	"star":    true, // opens a public GitHub page; no API call
 }
 
 func skipsAuth(cmd *cobra.Command) bool {
@@ -177,6 +178,7 @@ func newRootCmd() *cobra.Command {
 		newGPUTypesCmd(),
 		newPricingCmd(),
 		newEnvironmentsCmd(),
+		newStarCmd(),
 	)
 	return cmd
 }

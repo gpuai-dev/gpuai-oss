@@ -372,7 +372,13 @@ func newInstancesCreateCmd() *cobra.Command {
 			if err != nil {
 				return mapClientError(err)
 			}
-			return cliprint.InstanceDetail(deps.Output, cmd.OutOrStdout(), inst)
+			if err := cliprint.InstanceDetail(deps.Output, cmd.OutOrStdout(), inst); err != nil {
+				return err
+			}
+			// The operation succeeded and the instance was printed: the one
+			// place this command knows a launch worked.
+			maybeStarHint(cmd.ErrOrStderr(), deps.Output)
+			return nil
 		},
 	}
 	cmd.Flags().StringVarP(&gpuType, "type", "t", "", "GPU type ID (e.g., h100_sxm) — required")

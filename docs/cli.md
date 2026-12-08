@@ -36,6 +36,7 @@ from the one in this repository in a few ways:
 | Ending an instance | `gpu instances delete <id>` | `gpu instances delete <id>`, alias `terminate` |
 | `gpu instances update`, `gpu keys get` | Not available | Available |
 | `gpu login --cloud` | Not available | Available |
+| `gpu star` and the one-line star hint after a launch | Available | Available |
 | Asking before a launch on `billed` capacity | Does not ask, and has no `BILLED` column | Asks, or needs `--yes` |
 | Hosted-only commands (billing, inference, jobs, clusters and others) | Listed in `gpu --help`. On your server they answer `this server has no such endpoint`. | Not present |
 
@@ -231,6 +232,27 @@ gpu keys list
 gpu keys get <key-id>
 gpu keys delete <key-id>
 ```
+
+### Starring the repository
+
+```sh
+gpu star            # star this repository with your gh login, or open its page
+gpu star --browser  # skip gh and open the page
+gpu star --print    # only print the URL
+```
+
+`gpu star` needs no API key. If the GitHub CLI (`gh`) is installed and signed
+in, it runs `gh api -X PUT /user/starred/gpuai-dev/gpuai-oss`, which stars the
+repository with your own `gh` login. The CLI never sees your GitHub token. If
+`gh` is missing, not signed in, or the call fails, the command opens the
+repository page in your browser, says why on stderr, and exits 0. Starring
+only happens when you run this command.
+
+After the first launch that succeeds in an interactive terminal, `create`
+prints one line on stderr that mentions `gpu star`. It prints it once more on
+the tenth, and never again after that or after you run `gpu star`. Scripts,
+`-o json`, a piped stderr and CI never see it. Set `GPUAI_NO_STAR_PROMPT=1` to
+turn it off. The count is kept in `~/.config/gpu/star_prompt.json`.
 
 ### Registry credentials
 
