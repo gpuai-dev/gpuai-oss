@@ -161,7 +161,7 @@ func setupCommonDeps(ctx context.Context, logger *slog.Logger) *commonDeps {
 
 	var sshReady func(ctx context.Context, ip string, port int) bool
 	if cfg.DirectSSHCheck {
-		sshReady = provision.ProbeSSHBanner
+		sshReady = provision.NewSSHProbe(cfg.DirectSSHCheckPrivate)
 	}
 	engine := provision.NewEngine(provision.EngineDeps{
 		SSHReady:      sshReady,

@@ -101,6 +101,12 @@ instances. Nothing flows through gpuctl. An instance reports `running` once
 its SSH endpoint answers, so gpuctl needs network access to instances too. If
 it has none, set `GPUCTL_DIRECT_SSH_CHECK=false`.
 
+The address checked is the one the supplier reports, so gpuctl only connects
+to public addresses for this check. If your instances are on a private
+network that gpuctl can reach, set `GPUCTL_DIRECT_SSH_CHECK_PRIVATE=true` to
+have them checked too. Without it they report `running` as soon as the
+supplier says so.
+
 ### Optional FRP tunnel
 
 Setting `FRP_TOKEN` enables an embedded frps server on `FRP_BIND_PORT` (7000)

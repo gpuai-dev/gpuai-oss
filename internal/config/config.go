@@ -55,6 +55,12 @@ type Config struct {
 	// their SSH endpoint answers (GPUCTL_DIRECT_SSH_CHECK). Default true. Turn
 	// it off when gpuctl has no network route to instances.
 	DirectSSHCheck bool
+	// DirectSSHCheckPrivate lets that check connect to addresses inside
+	// private networks (GPUCTL_DIRECT_SSH_CHECK_PRIVATE, default false). The
+	// address is reported by the supplier, so by default the server only
+	// connects to public ones; an instance on a private address is then
+	// reported running without the check.
+	DirectSSHCheckPrivate bool
 
 	// GpuctlPublicURL is the externally reachable base URL of this gpuctl
 	// (GPUCTL_PUBLIC_URL). Only needed with the FRP tunnel enabled: instance
@@ -627,6 +633,7 @@ func Load() (*Config, error) {
 		GpuctlPublicURL:        os.Getenv("GPUCTL_PUBLIC_URL"),
 		AutoMigrate:            parseBoolEnv("GPUCTL_AUTO_MIGRATE", true),
 		DirectSSHCheck:         parseBoolEnv("GPUCTL_DIRECT_SSH_CHECK", true),
+		DirectSSHCheckPrivate:  parseBoolEnv("GPUCTL_DIRECT_SSH_CHECK_PRIVATE", false),
 		BootstrapAPIKey:        strings.TrimSpace(os.Getenv("GPUCTL_BOOTSTRAP_API_KEY")),
 		OfferingsCacheKey:      os.Getenv("OFFERINGS_CACHE_KEY"),
 		RegistryCredentialsKey: os.Getenv("REGISTRY_CREDENTIALS_KEY"),
