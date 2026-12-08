@@ -40,7 +40,7 @@ export interface InstanceConnection {
      */
     port?: number;
     /**
-     * 
+     * Ready-to-paste ssh command. It records the instance's host key on the first connection, under the instance id, and refuses to connect if the key later changes.
      * @type {string}
      * @memberof InstanceConnection
      */

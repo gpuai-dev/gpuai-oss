@@ -77,7 +77,7 @@ echo "  instance $ID: $s"
 
 read -r HOST PORT < <(curl -fsS -H "$AUTH" "$API/v1/instances/$ID" | json 'd["connection"]["hostname"] + " " + str(d["connection"]["port"])')
 echo "== ssh root@$HOST -p $PORT"
-ssh -i "$WORK/key" -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o LogLevel=ERROR \
+ssh -i "$WORK/key" -o StrictHostKeyChecking=accept-new -o UserKnownHostsFile="$WORK/known_hosts" -o LogLevel=ERROR \
   -o ConnectTimeout=10 -p "$PORT" "root@$HOST" 'echo "  ssh ok on $(hostname)"'
 
 echo "== supplier identity stays out of the API"

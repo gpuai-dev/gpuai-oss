@@ -30,7 +30,7 @@ class InstanceConnection(BaseModel):
     """ # noqa: E501
     hostname: Optional[StrictStr] = None
     port: Optional[StrictInt] = None
-    ssh_command: Optional[StrictStr] = None
+    ssh_command: Optional[StrictStr] = Field(default=None, description="Ready-to-paste ssh command. It records the instance's host key on the first connection, under the instance id, and refuses to connect if the key later changes.")
     app_url: Optional[StrictStr] = Field(default=None, description="HTTPS URL of the instance's primary http port, e.g. https://gpu-abcd1234.apps.example.com. Present only when the deployment runs the optional tunnel.")
     app_user: Optional[StrictStr] = Field(default=None, description="HTTP Basic Auth username for app_url and terminal_url. Present when app_url or terminal_url is.")
     app_password: Optional[StrictStr] = Field(default=None, description="HTTP Basic Auth password for app_url and terminal_url. Treat as a secret. OMITTED by default from all reads — returned only on GET /instances/{id}?include=credentials (same persistence availability as app_user); the list endpoint and operation results never include it.")

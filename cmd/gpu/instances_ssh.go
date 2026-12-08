@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"strings"
@@ -10,45 +11,59 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/gpuai-dev/gpuai-oss/internal/apiclient"
+	"github.com/gpuai-dev/gpuai-oss/internal/cliauth"
 )
 
 // execSSH is the injectable function used by `gpu instances ssh`. Tests
 // override it to assert argv without actually executing ssh. The real
 // implementation lives in instances_ssh_exec_unix.go (syscall.Exec) and
-// instances_ssh_exec_other.go (friendly error stub).
+// instances_ssh_exec_other.go (friendly error stub). knownHosts is the
+// instance's own known_hosts file (see sshOptions).
 //
 // On success, the unix impl NEVER returns — syscall.Exec replaces the
 // process image. On failure (ssh missing on PATH, exec error) it returns
 // an error.
-var execSSH func(host string, port int, extraArgs []string) error = syscallExecImpl
+var execSSH func(host string, port int, knownHosts string, extraArgs []string) error = syscallExecImpl
 
-// sshOptionFlags are the ssh -o flags applied to every `gpu instances ssh`
-// invocation. Defined as a package-level slice so tests can reference the
-// exact same list. Rationale:
-//   - StrictHostKeyChecking=no: every instance comes up with fresh host keys
-//   - UserKnownHostsFile=/dev/null: don't pollute ~/.ssh/known_hosts
+// sshOptions returns the ssh -o flags applied to every `gpu instances ssh`
+// invocation:
+//   - StrictHostKeyChecking=accept-new: the first connection to an instance
+//     records its host key without a prompt; every later connection must
+//     present the same key, and ssh refuses to connect if it changed
+//   - UserKnownHostsFile=<file>: the key is kept in a file of this instance's
+//     own under the CLI's config directory, not in ~/.ssh/known_hosts.
+//     Instances share addresses over time, so a shared file would report a
+//     changed key for what is simply a different machine
 //   - LogLevel=ERROR: suppress "Warning: Permanently added" noise
 //   - ServerAliveInterval=60: keep the session alive across NAT timeouts
-var sshOptionFlags = []string{
-	"-o", "StrictHostKeyChecking=no",
-	"-o", "UserKnownHostsFile=/dev/null",
-	"-o", "LogLevel=ERROR",
-	"-o", "ServerAliveInterval=60",
+func sshOptions(knownHosts string) []string {
+	return []string{
+		"-o", "StrictHostKeyChecking=accept-new",
+		"-o", "UserKnownHostsFile=" + knownHosts,
+		"-o", "LogLevel=ERROR",
+		"-o", "ServerAliveInterval=60",
+	}
 }
 
 func newInstancesSSHCmd() *cobra.Command {
 	var (
-		printOnly   bool
-		wait        bool
-		waitTimeout time.Duration
+		printOnly     bool
+		wait          bool
+		waitTimeout   time.Duration
+		forgetHostKey bool
 	)
 	cmd := &cobra.Command{
 		Use:   "ssh <instance-id> [-- ssh-extra-args...]",
 		Short: "SSH into a running GPU instance",
 		Long: "Connects to a running GPU instance over SSH. Resolves the host:port " +
-			"from the API, then execs ssh with StrictHostKeyChecking=no etc. so first-connect " +
-			"doesn't prompt. Anything after `--` is forwarded to ssh (e.g., `-L 8888:localhost:8888` " +
-			"for port-forwarding).",
+			"from the API, then execs ssh. Anything after `--` is forwarded to ssh " +
+			"(e.g., `-L 8888:localhost:8888` for port-forwarding).\n\n" +
+			"Host keys: the first connection to an instance records its SSH host key without " +
+			"a prompt, in a file of its own under the CLI's config directory " +
+			"(~/.config/gpu/known_hosts/<instance-id>). Later connections must present the same " +
+			"key; if it changed, ssh refuses to connect. That is expected only when the instance " +
+			"was moved to a new machine or its image was rebuilt. If you know that is why, pass " +
+			"--forget-host-key to drop the stored key and record the new one.",
 		Args: cobra.MinimumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			deps := depsFromCtx(cmd.Context())
@@ -80,28 +95,61 @@ func newInstancesSSHCmd() *cobra.Command {
 			}
 			host := inst.Connection.Hostname
 			port := inst.Connection.Port
+			if err := validSSHHost(host); err != nil {
+				return fmt.Errorf("the server returned an unusable SSH host for instance %s: %w", id, err)
+			}
+			knownHosts := cliauth.KnownHostsPath(id)
 
 			if printOnly {
-				line := buildPrintLine(host, port, extraArgs)
+				line := buildPrintLine(host, port, knownHosts, extraArgs)
 				fmt.Fprintln(cmd.OutOrStdout(), line)
 				return nil
 			}
-			return execSSH(host, port, extraArgs)
+			if forgetHostKey {
+				if err := cliauth.ForgetKnownHost(id); err != nil {
+					return fmt.Errorf("forget the stored host key: %w", err)
+				}
+			}
+			if err := cliauth.EnsureKnownHostsDir(); err != nil {
+				return err
+			}
+			return execSSH(host, port, knownHosts, extraArgs)
 		},
 	}
 	cmd.Flags().BoolVar(&printOnly, "print", false, "Print the equivalent ssh command instead of executing it")
 	cmd.Flags().BoolVar(&wait, "wait", true, "Wait for instance to become running before SSH-ing")
 	cmd.Flags().DurationVar(&waitTimeout, "wait-timeout", 10*time.Minute, "How long to wait for status=running")
+	cmd.Flags().BoolVar(&forgetHostKey, "forget-host-key", false, "Drop this instance's stored SSH host key before connecting, and record the one it presents now")
 	return cmd
+}
+
+// validSSHHost refuses a host the server sent that is not a hostname or an
+// IP address: ssh must never be handed a value that starts an option or
+// carries whitespace or control characters.
+func validSSHHost(host string) error {
+	if host == "" {
+		return errors.New("empty host")
+	}
+	if strings.HasPrefix(host, "-") {
+		return errors.New("host starts with a dash")
+	}
+	for _, r := range host {
+		if r <= 0x20 || r == 0x7f {
+			return errors.New("host holds whitespace or a control character")
+		}
+	}
+	return nil
 }
 
 // buildPrintLine constructs the ssh command line for the --print mode.
 // The host (it comes from the API response) and extraArgs are shell-quoted so
 // the line is copy-paste safe: pasted into a shell it can only ever be the
 // one ssh command. An ordinary hostname needs no quoting and prints as before.
-func buildPrintLine(host string, port int, extraArgs []string) string {
+func buildPrintLine(host string, port int, knownHosts string, extraArgs []string) string {
 	parts := []string{"ssh", "-p", fmt.Sprintf("%d", port)}
-	parts = append(parts, sshOptionFlags...)
+	for _, o := range sshOptions(knownHosts) {
+		parts = append(parts, shellQuote(o))
+	}
 	parts = append(parts, "root@"+shellQuote(host))
 	for _, a := range extraArgs {
 		parts = append(parts, shellQuote(a))
@@ -136,9 +184,9 @@ func shellQuote(s string) string {
 // buildSSHArgv returns the argv for syscall.Exec. Used by both the unix
 // syscallExecImpl and instances_ssh_test.go (which compares against this
 // helper to verify argv shape).
-func buildSSHArgv(host string, port int, extraArgs []string) []string {
+func buildSSHArgv(host string, port int, knownHosts string, extraArgs []string) []string {
 	argv := []string{"ssh", "-p", fmt.Sprintf("%d", port)}
-	argv = append(argv, sshOptionFlags...)
+	argv = append(argv, sshOptions(knownHosts)...)
 	argv = append(argv, fmt.Sprintf("root@%s", host))
 	argv = append(argv, extraArgs...)
 	return argv

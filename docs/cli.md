@@ -200,6 +200,15 @@ script must pass `--yes` to launch without seeing the price.
 runs your local `ssh` with the host and port the server reports. `--print`
 shows the command instead of running it.
 
+The first connection to an instance records its SSH host key without a prompt,
+in a file of its own: `~/.config/gpu/known_hosts/<instance-id>`. Later
+connections must present the same key, and `ssh` refuses to connect if it
+changed. That is expected only when the instance moved to a new machine or its
+image was rebuilt. If you know that is why, run
+`gpu instances ssh <id> --forget-host-key` to drop the stored key and record
+the new one. The `ssh_command` the API returns does the same with your own
+`~/.ssh/known_hosts`, filing the key under the instance id.
+
 `open` prints the instance's app URL (or with `--terminal`, its browser
 console) and the basic-auth login, then opens a browser. Both URLs come from
 the server's optional tunnel. On a server without it, use `gpu instances ssh`.

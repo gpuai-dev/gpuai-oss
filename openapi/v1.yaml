@@ -671,6 +671,7 @@ components:
               type: integer
             ssh_command:
               type: string
+              description: Ready-to-paste ssh command. It records the instance's host key on the first connection, under the instance id, and refuses to connect if the key later changes.
             app_url:
               type: string
               description: HTTPS URL of the instance's primary http port, e.g. https://gpu-abcd1234.apps.example.com. Present only when the deployment runs the optional tunnel.

@@ -11,6 +11,8 @@ import (
 	"strings"
 	"sync/atomic"
 	"testing"
+
+	"github.com/gpuai-dev/gpuai-oss/internal/cliauth"
 )
 
 // TestInstancesSSH_PrintEmitsCommand asserts --print prints a correct ssh
@@ -45,8 +47,8 @@ func TestInstancesSSH_PrintEmitsCommand(t *testing.T) {
 	wants := []string{
 		"ssh",
 		"-p 10042",
-		"-o StrictHostKeyChecking=no",
-		"-o UserKnownHostsFile=/dev/null",
+		"-o StrictHostKeyChecking=accept-new",
+		"-o UserKnownHostsFile=" + cliauth.KnownHostsPath("gpu-abc"),
 		"-o LogLevel=ERROR",
 		"-o ServerAliveInterval=60",
 		"root@ssh.example.com",
@@ -79,14 +81,16 @@ func TestInstancesSSH_ExecArgv(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 
 	var captured struct {
-		host  string
-		port  int
-		extra []string
+		host       string
+		port       int
+		knownHosts string
+		extra      []string
 	}
 	oldExec := execSSH
-	execSSH = func(host string, port int, extraArgs []string) error {
+	execSSH = func(host string, port int, knownHosts string, extraArgs []string) error {
 		captured.host = host
 		captured.port = port
+		captured.knownHosts = knownHosts
 		captured.extra = extraArgs
 		return nil // pretend exec succeeded
 	}
@@ -112,11 +116,20 @@ func TestInstancesSSH_ExecArgv(t *testing.T) {
 	}
 
 	// Verify the buildSSHArgv helper produces the expected argv shape.
-	argv := buildSSHArgv(captured.host, captured.port, captured.extra)
+	// The host key is kept in this instance's own file under the config
+	// directory, and the directory exists by the time ssh runs.
+	wantKnownHosts := cliauth.KnownHostsPath("gpu-abc")
+	if captured.knownHosts != wantKnownHosts {
+		t.Errorf("known_hosts file: got %q, want %q", captured.knownHosts, wantKnownHosts)
+	}
+	if info, err := os.Stat(cliauth.KnownHostsDir()); err != nil || !info.IsDir() {
+		t.Errorf("known_hosts directory was not created: %v", err)
+	}
+	argv := buildSSHArgv(captured.host, captured.port, captured.knownHosts, captured.extra)
 	wantArgv := []string{
 		"ssh", "-p", "10042",
-		"-o", "StrictHostKeyChecking=no",
-		"-o", "UserKnownHostsFile=/dev/null",
+		"-o", "StrictHostKeyChecking=accept-new",
+		"-o", "UserKnownHostsFile=" + wantKnownHosts,
 		"-o", "LogLevel=ERROR",
 		"-o", "ServerAliveInterval=60",
 		"root@ssh.example.com",
@@ -159,7 +172,7 @@ func TestInstancesSSH_WaitsForRunning(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 
 	oldExec := execSSH
-	execSSH = func(host string, port int, extraArgs []string) error { return nil }
+	execSSH = func(host string, port int, knownHosts string, extraArgs []string) error { return nil }
 	defer func() { execSSH = oldExec }()
 
 	root := newRootCmd()
@@ -241,7 +254,8 @@ func TestInstancesSSH_TerminatedInstanceFailsFast(t *testing.T) {
 // unquoted; a host value holding shell syntax is quoted, so the printed line
 // run through a shell is still one ssh command.
 func TestBuildPrintLine_HostIsQuoted(t *testing.T) {
-	prefix := "ssh -p 10042 " + strings.Join(sshOptionFlags, " ") + " "
+	const knownHosts = "/home/me/.config/gpu/known_hosts/gpu-abc"
+	prefix := "ssh -p 10042 " + strings.Join(sshOptions(knownHosts), " ") + " "
 	for _, tc := range []struct{ host, want string }{
 		{"frp.example.com", "root@frp.example.com"},
 		{"203.0.113.10", "root@203.0.113.10"},
@@ -252,7 +266,7 @@ func TestBuildPrintLine_HostIsQuoted(t *testing.T) {
 		{"h' ; touch MARKER ; '", `root@'h'\'' ; touch MARKER ; '\'''`},
 		{"h\ntouch MARKER", "root@'h\ntouch MARKER'"},
 	} {
-		if got := buildPrintLine(tc.host, 10042, nil); got != prefix+tc.want {
+		if got := buildPrintLine(tc.host, 10042, knownHosts, nil); got != prefix+tc.want {
 			t.Errorf("buildPrintLine(%q) = %q, want %q", tc.host, got, prefix+tc.want)
 		}
 	}
@@ -266,7 +280,7 @@ func TestBuildPrintLine_HostIsQuoted(t *testing.T) {
 	// no marker file may appear.
 	for _, host := range []string{"h; touch MARKER", "h$(touch MARKER)", "h`touch MARKER`", "h' ; touch MARKER ; '", "h | touch MARKER", "h && touch MARKER"} {
 		dir := t.TempDir()
-		script := "ssh() { for a; do last=$a; done; printf '%s' \"$last\"; }\n" + buildPrintLine(host, 10042, nil)
+		script := "ssh() { for a; do last=$a; done; printf '%s' \"$last\"; }\n" + buildPrintLine(host, 10042, knownHosts, nil)
 		cmd := exec.Command(bash, "-c", script)
 		cmd.Dir = dir
 		out, err := cmd.Output()
@@ -278,6 +292,99 @@ func TestBuildPrintLine_HostIsQuoted(t *testing.T) {
 		}
 		if entries, _ := os.ReadDir(dir); len(entries) != 0 {
 			t.Errorf("host %q ran a command: %v", host, entries)
+		}
+	}
+}
+
+// sshTestServer serves one running instance whose connection block reports
+// host, and points the CLI at it with a fresh config directory.
+func sshTestServer(t *testing.T, host string) {
+	t.Helper()
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_ = json.NewEncoder(w).Encode(map[string]any{
+			"id": "gpu-abc", "status": "running", "gpu_type": "h100_sxm",
+			"gpu_count": 1, "tier": "on_demand", "region": "us-east",
+			"price_per_hour": 2.5, "created_at": "2026-05-14T00:00:00Z",
+			"connection": map[string]any{"hostname": host, "port": 10042, "ssh_command": "ssh"},
+		})
+	}))
+	t.Cleanup(srv.Close)
+	t.Setenv("GPUAI_API_KEY", "gpuai_test_key")
+	t.Setenv("GPUAI_API_BASE", srv.URL)
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+}
+
+// TestInstancesSSH_NeverDisablesHostKeyChecking: no ssh invocation the CLI
+// builds turns host key checking off or throws the host key away.
+func TestInstancesSSH_NeverDisablesHostKeyChecking(t *testing.T) {
+	line := buildPrintLine("ssh.example.com", 22, "/tmp/kh", nil) + " " + strings.Join(buildSSHArgv("ssh.example.com", 22, "/tmp/kh", nil), " ")
+	for _, bad := range []string{"StrictHostKeyChecking=no", "/dev/null"} {
+		if strings.Contains(line, bad) {
+			t.Errorf("ssh invocation carries %q: %s", bad, line)
+		}
+	}
+	if !strings.Contains(line, "StrictHostKeyChecking=accept-new") || !strings.Contains(line, "UserKnownHostsFile=/tmp/kh") {
+		t.Errorf("ssh invocation does not pin the host key: %s", line)
+	}
+}
+
+// TestInstancesSSH_ForgetHostKey: the stored key is kept between runs and is
+// removed only when --forget-host-key is passed.
+func TestInstancesSSH_ForgetHostKey(t *testing.T) {
+	sshTestServer(t, "ssh.example.com")
+	oldExec := execSSH
+	execSSH = func(host string, port int, knownHosts string, extraArgs []string) error { return nil }
+	defer func() { execSSH = oldExec }()
+
+	if err := cliauth.EnsureKnownHostsDir(); err != nil {
+		t.Fatal(err)
+	}
+	stored := cliauth.KnownHostsPath("gpu-abc")
+	other := cliauth.KnownHostsPath("gpu-other")
+	for _, f := range []string{stored, other} {
+		if err := os.WriteFile(f, []byte("[ssh.example.com]:10042 ssh-ed25519 AAAA\n"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	run := func(args ...string) {
+		t.Helper()
+		root := newRootCmd()
+		root.SetArgs(append([]string{"instances", "ssh"}, args...))
+		root.SetOut(&bytes.Buffer{})
+		root.SetErr(&bytes.Buffer{})
+		if err := root.Execute(); err != nil {
+			t.Fatalf("execute %v: %v", args, err)
+		}
+	}
+	run("gpu-abc")
+	if _, err := os.Stat(stored); err != nil {
+		t.Fatalf("a plain connect removed the stored host key: %v", err)
+	}
+	run("gpu-abc", "--forget-host-key")
+	if _, err := os.Stat(stored); !os.IsNotExist(err) {
+		t.Errorf("--forget-host-key left the stored host key in place: %v", err)
+	}
+	if _, err := os.Stat(other); err != nil {
+		t.Errorf("--forget-host-key touched another instance's key: %v", err)
+	}
+}
+
+// TestInstancesSSH_RefusesUnusableHost: a host from the API that could be
+// read as an ssh option, or that holds whitespace, never reaches ssh.
+func TestInstancesSSH_RefusesUnusableHost(t *testing.T) {
+	for _, host := range []string{"-oProxyCommand=touch MARKER", "-v", "host name", "host\nname", "host\x1b[2J"} {
+		sshTestServer(t, host)
+		called := false
+		oldExec := execSSH
+		execSSH = func(string, int, string, []string) error { called = true; return nil }
+		root := newRootCmd()
+		root.SetArgs([]string{"instances", "ssh", "gpu-abc"})
+		root.SetOut(&bytes.Buffer{})
+		root.SetErr(&bytes.Buffer{})
+		err := root.Execute()
+		execSSH = oldExec
+		if err == nil || called {
+			t.Errorf("host %q: err = %v, ssh called = %v; want a refusal", host, err, called)
 		}
 	}
 }

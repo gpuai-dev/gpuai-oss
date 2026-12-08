@@ -108,8 +108,7 @@ type Instance struct {
 // and Port is the per-instance FRP remote port (allocated at provision time).
 // In direct-connect mode (the self-host default) Hostname is the
 // supplier-reported address and Port its mapped SSH port. SSHCommand
-// is the ready-to-paste shell command, including StrictHostKeyChecking
-// flags so first-connect doesn't prompt.
+// is the ready-to-paste shell command (see sshCommand).
 type ConnectionInfo struct {
 	Hostname   string `json:"hostname"`
 	Port       int    `json:"port"`
@@ -162,6 +161,27 @@ func credentialsWithheldForScope() *CredentialsWithheld {
 		Detail: "This API key is read-only for instances, so the web console password is not included. " +
 			"A key with instances write access can read console credentials.",
 	}
+}
+
+// hostKeyAliasRe is the shape of an instance id that can be used as an ssh
+// HostKeyAlias as it is.
+var hostKeyAliasRe = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9-]{0,62}$`)
+
+// sshCommand is the ready-to-paste command returned as connection.ssh_command.
+//
+// It never turns host key checking off. StrictHostKeyChecking=accept-new
+// records the instance's host key on the first connection without a prompt
+// and refuses to connect if a later connection presents a different key.
+// HostKeyAlias files that key under the instance id and not under host:port,
+// because a tunnel port or a supplier address is handed to another instance
+// once this one is gone, and the new instance must not look like the old one
+// with a changed key. CheckHostIP=no keeps older ssh clients from also
+// filing the key under the shared address.
+func sshCommand(instanceID, host string, port int) string {
+	if !hostKeyAliasRe.MatchString(instanceID) {
+		return fmt.Sprintf("ssh -o StrictHostKeyChecking=accept-new -p %d root@%s", port, host)
+	}
+	return fmt.Sprintf("ssh -o StrictHostKeyChecking=accept-new -o HostKeyAlias=%s -o CheckHostIP=no -p %d root@%s", instanceID, port, host)
 }
 
 // maxLaunchGPUCount is the most GPUs ONE launch may request. Named so the
@@ -896,7 +916,7 @@ func instanceToPublic(inst *db.Instance, frpHost, appsHost string, includeCreden
 		out.Connection = &ConnectionInfo{
 			Hostname:   host,
 			Port:       port,
-			SSHCommand: fmt.Sprintf("ssh -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -p %d root@%s", port, host),
+			SSHCommand: sshCommand(inst.InstanceID, host, port),
 		}
 	}
 
@@ -905,7 +925,7 @@ func instanceToPublic(inst *db.Instance, frpHost, appsHost string, includeCreden
 		out.Connection = &ConnectionInfo{
 			Hostname:   frpHost,
 			Port:       port,
-			SSHCommand: fmt.Sprintf("ssh -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -p %d root@%s", port, frpHost),
+			SSHCommand: sshCommand(inst.InstanceID, frpHost, port),
 		}
 		// Surface the deterministic app URL for a RUNNING
 		// template instance so a caller who didn't capture the one-time deploy

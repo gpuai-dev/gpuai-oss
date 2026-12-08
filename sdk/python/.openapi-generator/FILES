@@ -82,5 +82,4 @@ setup.cfg
 setup.py
 test-requirements.txt
 test/__init__.py
-test/test_instance_connection_credentials_withheld.py
 tox.ini

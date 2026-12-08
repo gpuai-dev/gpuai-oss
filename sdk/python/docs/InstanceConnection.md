@@ -7,7 +7,7 @@ Name | Type | Description | Notes
 ------------ | ------------- | ------------- | -------------
 **hostname** | **str** |  | [optional] 
 **port** | **int** |  | [optional] 
-**ssh_command** | **str** |  | [optional] 
+**ssh_command** | **str** | Ready-to-paste ssh command. It records the instance&#39;s host key on the first connection, under the instance id, and refuses to connect if the key later changes. | [optional] 
 **app_url** | **str** | HTTPS URL of the instance&#39;s primary http port, e.g. https://gpu-abcd1234.apps.example.com. Present only when the deployment runs the optional tunnel. | [optional] 
 **app_user** | **str** | HTTP Basic Auth username for app_url and terminal_url. Present when app_url or terminal_url is. | [optional] 
 **app_password** | **str** | HTTP Basic Auth password for app_url and terminal_url. Treat as a secret. OMITTED by default from all reads — returned only on GET /instances/{id}?include&#x3D;credentials (same persistence availability as app_user); the list endpoint and operation results never include it. | [optional] 
