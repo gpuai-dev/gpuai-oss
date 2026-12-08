@@ -26,6 +26,7 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"net/url"
 	"strings"
 	"syscall"
 	"time"
@@ -116,7 +117,8 @@ func New(opts ...Option) *Checker {
 			return registry
 		},
 		client: &http.Client{
-			Timeout: requestTimeout,
+			Timeout:       requestTimeout,
+			CheckRedirect: refuseInsecureRedirect,
 			Transport: &http.Transport{
 				DialContext:         dialer.DialContext,
 				MaxIdleConns:        4,
@@ -292,7 +294,10 @@ func (c *Checker) authHeader(ctx context.Context, base, repo string, creds *Cred
 		}
 		return "", ErrPrivate
 	}
-	tokURL := realm + "?service=" + service + "&scope=repository:" + repo + ":pull"
+	tokURL, err := c.tokenURL(realm, service, repo)
+	if err != nil {
+		return "", err
+	}
 	treq, err := http.NewRequestWithContext(ctx, http.MethodGet, tokURL, nil)
 	if err != nil {
 		return "", fmt.Errorf("%w: %v", ErrUnreachable, err)
@@ -325,6 +330,40 @@ func (c *Checker) authHeader(ctx context.Context, base, repo string, creds *Cred
 	return "Bearer " + tok.Token, nil
 }
 
+// tokenURL builds the token request URL from the realm a registry named in
+// its challenge. The realm comes from the registry, and the request to it
+// carries the stored registry password when credentials are in play, so it is
+// held to the same standard as the registry itself: an https URL with a host
+// and no embedded login. A registry cannot make the pre-flight send
+// credentials over plain http. (Tests run against plain-http servers, so the
+// scheme must match the checker's own.)
+func (c *Checker) tokenURL(realm, service, repo string) (string, error) {
+	u, err := url.Parse(realm)
+	if err != nil || u.Host == "" || u.User != nil || u.Scheme != c.scheme {
+		return "", fmt.Errorf("%w: the registry named an unusable token service", ErrUnreachable)
+	}
+	q := u.Query()
+	q.Set("service", service)
+	q.Set("scope", "repository:"+repo+":pull")
+	u.RawQuery = q.Encode()
+	u.Fragment = ""
+	return u.String(), nil
+}
+
+// refuseInsecureRedirect stops a redirect that leaves https. Go forwards the
+// Authorization header when a redirect stays on the same host, whatever the
+// scheme, so without this a registry or token service could move a request
+// that carries credentials to plain http.
+func refuseInsecureRedirect(req *http.Request, via []*http.Request) error {
+	if req.URL.Scheme != "https" {
+		return errors.New("redirect to a non-https URL refused")
+	}
+	if len(via) >= 5 {
+		return errors.New("too many redirects")
+	}
+	return nil
+}
+
 // mapAuthErr converts anonymous-shaped auth failures into the credentialed
 // error when credentials were in play: a 401/403 WITH creds means the login is
 // wrong, not that the image is private.
@@ -337,8 +376,8 @@ func mapAuthErr(err error, creds *Credentials) error {
 
 // get performs one authorized GET. auth is the FULL Authorization header
 // value ("Bearer …" or "Basic …"), or "" for anonymous.
-func (c *Checker) get(ctx context.Context, url, auth, accept string, cap int64) ([]byte, http.Header, error) {
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
+func (c *Checker) get(ctx context.Context, target, auth, accept string, cap int64) ([]byte, http.Header, error) {
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, target, nil)
 	if err != nil {
 		return nil, nil, fmt.Errorf("%w: %v", ErrUnreachable, err)
 	}
