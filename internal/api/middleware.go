@@ -1,6 +1,7 @@
 package api
 
 import (
+	"crypto/subtle"
 	"encoding/json"
 	"errors"
 	"net"
@@ -34,7 +35,9 @@ func LocalhostOnly(next http.Handler) http.Handler {
 func InternalAuthMiddleware(token string, next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		auth := r.Header.Get("Authorization")
-		if auth != "Bearer "+token {
+		// Constant-time, so the response time says nothing about how much
+		// of a guessed token was right.
+		if subtle.ConstantTimeCompare([]byte(auth), []byte("Bearer "+token)) != 1 {
 			w.Header().Set("Content-Type", "application/json")
 			w.WriteHeader(http.StatusForbidden)
 			json.NewEncoder(w).Encode(map[string]string{"error": "forbidden"})
@@ -43,6 +46,12 @@ func InternalAuthMiddleware(token string, next http.Handler) http.Handler {
 		next.ServeHTTP(w, r)
 	})
 }
+
+// instanceTokenPlaceholder stands in for the stored token when an instance
+// does not exist or has none, so the comparison still runs. It is the same
+// length as a real token (32 hex characters) and can never authenticate:
+// a request that matches it is refused like any other.
+const instanceTokenPlaceholder = "00000000000000000000000000000000"
 
 // InstanceTokenAuth validates per-instance Bearer tokens against the database.
 // Each GPU instance authenticates itself using the unique internal_token assigned
@@ -67,18 +76,29 @@ func InstanceTokenAuth(dbPool *db.Pool, next http.Handler) http.Handler {
 
 		// 3. Look up instance in the database.
 		inst, err := dbPool.GetInstance(r.Context(), instanceID)
-		if err != nil {
-			if errors.Is(err, db.ErrNotFound) {
-				http.NotFound(w, r)
-				return
-			}
+		if err != nil && !errors.Is(err, db.ErrNotFound) {
 			writeProblem(w, http.StatusInternalServerError, "internal-error",
 				"Failed to verify instance token")
 			return
 		}
 
 		// 4. Verify the token matches the instance's stored internal_token.
-		if inst.InternalToken == nil || token != *inst.InternalToken {
+		// Compared in constant time, so the response time says nothing about
+		// how much of a guessed token was right. An instance with no token
+		// on file accepts nothing (an empty stored value must never match
+		// the empty token of a bare "Bearer " header).
+		//
+		// An instance that does not exist gets the same 403 as a wrong
+		// token, after the same comparison, so this route cannot be used to
+		// find out which instance ids exist. The scripts that call it treat
+		// every failure status alike.
+		stored := instanceTokenPlaceholder
+		known := false
+		if err == nil && inst.InternalToken != nil && *inst.InternalToken != "" {
+			stored, known = *inst.InternalToken, true
+		}
+		match := subtle.ConstantTimeCompare([]byte(token), []byte(stored)) == 1
+		if !known || !match {
 			writeProblem(w, http.StatusForbidden, "forbidden", "Invalid instance token")
 			return
 		}
