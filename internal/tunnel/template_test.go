@@ -3,6 +3,8 @@ package tunnel
 import (
 	"strings"
 	"testing"
+
+	"github.com/gpuai-dev/gpuai-oss/internal/sshkey/sshkeytest"
 )
 
 // validFRPBootstrapData returns a BootstrapData with all valid fields for testing.
@@ -13,7 +15,7 @@ func validFRPBootstrapData() BootstrapData {
 		FRPServerPort:     7000,
 		FRPToken:          "tok_frp_test_abc123def456",
 		RemotePort:        10002,
-		SSHAuthorizedKeys: "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIExampleKeyDataHere12345678901234567890 user@host",
+		SSHAuthorizedKeys: sshkeytest.Ed25519A,
 		InternalToken:     "tok_test_abc123def456",
 		Hostname:          "gpu-4a7f.example.com",
 		CallbackURL:       "https://api.example.com/internal/instances/gpu-4a7f/ready",
@@ -102,8 +104,8 @@ func TestRenderBootstrap_VanillaImageDeps(t *testing.T) {
 
 func TestRenderBootstrap_SSHKeys(t *testing.T) {
 	data := validFRPBootstrapData()
-	key1 := "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIExampleKeyDataHere12345678901234567890 user1@host1"
-	key2 := "ssh-rsa AAAAB3NzaC1yc2EAAAADAQABAAABgQC1234567890abcdefghijklmnopqrstuvwxyz user2@host2"
+	key1 := sshkeytest.Ed25519A
+	key2 := sshkeytest.RSA
 	data.SSHAuthorizedKeys = key1 + "\n" + key2
 
 	output, err := RenderBootstrap(data)
@@ -111,11 +113,14 @@ func TestRenderBootstrap_SSHKeys(t *testing.T) {
 		t.Fatalf("RenderBootstrap with multiple keys failed: %v", err)
 	}
 
-	if !strings.Contains(output, key1) {
-		t.Error("output does not contain SSH key 1")
+	// Each key is one quoted printf argument: read them back the way the
+	// shell will.
+	got := AuthorizedKeysFromBootstrap(output)
+	if len(got) != 2 || got[0] != key1 || got[1] != key2 {
+		t.Errorf("bootstrap installs %q, want the two keys in order", got)
 	}
-	if !strings.Contains(output, key2) {
-		t.Error("output does not contain SSH key 2")
+	if want := "printf '%s\\n' '" + key1 + "' '" + key2 + "' > /root/.ssh/authorized_keys\n"; !strings.Contains(output, want) {
+		t.Errorf("bootstrap does not carry the key line %q", want)
 	}
 
 	// Verify authorized_keys section exists

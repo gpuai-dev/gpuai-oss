@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/gpuai-dev/gpuai-oss/internal/db"
+	"github.com/gpuai-dev/gpuai-oss/internal/sshkey/sshkeytest"
 )
 
 // v33 — role-aware, attach-flagged SSH key resolution in Engine.Provision.
@@ -36,7 +37,7 @@ func roleKey(id, userID string, attach bool) db.SSHKey {
 		SSHKeyID:          id,
 		OrgID:             "org-1",
 		UserID:            userID,
-		PublicKey:         "ssh-ed25519 AAAA-" + id,
+		PublicKey:         sshkeytest.For(id),
 		AttachOnProvision: attach,
 	}
 }
@@ -63,7 +64,7 @@ func resolvedPubKeys(t *testing.T, stub *stubProvider) []string {
 func wantKeys(ids ...string) []string {
 	out := make([]string, 0, len(ids))
 	for _, id := range ids {
-		out = append(out, "ssh-ed25519 AAAA-"+id)
+		out = append(out, sshkeytest.For(id))
 	}
 	sort.Strings(out)
 	return out

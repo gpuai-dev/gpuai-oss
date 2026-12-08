@@ -10,6 +10,7 @@ import (
 	"github.com/gpuai-dev/gpuai-oss/internal/config"
 	"github.com/gpuai-dev/gpuai-oss/internal/db"
 	"github.com/gpuai-dev/gpuai-oss/internal/provider"
+	"github.com/gpuai-dev/gpuai-oss/internal/sshkey/sshkeytest"
 )
 
 // newProvisionUnitEngine wires a minimal Engine for the fake-DB provision unit
@@ -79,7 +80,7 @@ func fakeWithOneKey() *fakeEngineDB {
 			SSHKeyID:          "key-1",
 			OrgID:             "org-1",
 			UserID:            "user-1",
-			PublicKey:         "ssh-ed25519 AAAA test",
+			PublicKey:         sshkeytest.Ed25519A,
 			AttachOnProvision: true, // DB column defaults true; in-memory fixtures must mirror it
 		}},
 	}

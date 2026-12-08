@@ -3,6 +3,8 @@ package tunnel
 import (
 	"strings"
 	"testing"
+
+	"github.com/gpuai-dev/gpuai-oss/internal/sshkey/sshkeytest"
 )
 
 func transportTestData() BootstrapData {
@@ -12,7 +14,7 @@ func transportTestData() BootstrapData {
 		FRPServerPort:     7000,
 		FRPToken:          "frp-token-value",
 		RemotePort:        10042,
-		SSHAuthorizedKeys: "ssh-ed25519 AAAAC3Nz test@host",
+		SSHAuthorizedKeys: sshkeytest.Ed25519A,
 		InternalToken:     "internal-token",
 		Hostname:          "gpu-abcd1234.example.com",
 		CallbackURL:       "https://api.example.com/internal/instances/gpu-abcd1234/ready",

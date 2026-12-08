@@ -285,10 +285,10 @@ fi
 # ============================================================
 # 3. SSH Keys + Security Hardening
 # ============================================================
+# Each key is one single-quoted argument on the printf line below, never a
+# line of this script: whatever a key holds, it can only end up as file content.
 mkdir -p /root/.ssh
-cat > /root/.ssh/authorized_keys << 'SSHEOF'
-{{.SSHAuthorizedKeys}}
-SSHEOF
+printf '%s\n' {{authorizedKeyWords .SSHAuthorizedKeys}} > /root/.ssh/authorized_keys
 chmod 700 /root/.ssh
 chmod 600 /root/.ssh/authorized_keys
 

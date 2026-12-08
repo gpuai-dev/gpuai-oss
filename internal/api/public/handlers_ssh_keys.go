@@ -11,7 +11,7 @@ import (
 
 	"github.com/gpuai-dev/gpuai-oss/internal/authz"
 	"github.com/gpuai-dev/gpuai-oss/internal/db"
-	"golang.org/x/crypto/ssh"
+	"github.com/gpuai-dev/gpuai-oss/internal/sshkey"
 )
 
 // SSHKey is the public-API SSH key response shape.
@@ -154,6 +154,18 @@ func (deps PublicDeps) handleListSSHKeys(w http.ResponseWriter, r *http.Request)
 	_ = json.NewEncoder(w).Encode(page)
 }
 
+// sshKeyProblemDetail is the customer message for a key sshkey.Parse refused.
+func sshKeyProblemDetail(err error) string {
+	switch {
+	case errors.Is(err, sshkey.ErrNotSingleLine):
+		return "public_key must be a single line holding one SSH public key"
+	case errors.Is(err, sshkey.ErrOptions):
+		return "public_key must not carry authorized_keys options (such as command= or from=); send only the key"
+	default:
+		return "Invalid SSH public key"
+	}
+}
+
 func (deps PublicDeps) handleCreateSSHKey(w http.ResponseWriter, r *http.Request) {
 	apiKey := APIKeyFromContext(r.Context())
 	if apiKey == nil {
@@ -170,23 +182,25 @@ func (deps PublicDeps) handleCreateSSHKey(w http.ResponseWriter, r *http.Request
 		WriteProblem(w, r, http.StatusUnprocessableEntity, "validation_failed", "Name must be 1-128 chars")
 		return
 	}
-	pk, _, _, _, parseErr := ssh.ParseAuthorizedKey([]byte(strings.TrimSpace(req.PublicKey)))
+	// One key, one line, no options: the stored value is rebuilt from the
+	// parsed key (sshkey.Parse), never copied from the request, because it is
+	// later written into boot scripts and sent to suppliers.
+	key, parseErr := sshkey.Parse(req.PublicKey)
 	if parseErr != nil {
-		WriteProblem(w, r, http.StatusUnprocessableEntity, "validation_failed", "Invalid SSH public key")
+		WriteProblem(w, r, http.StatusUnprocessableEntity, "validation_failed", sshKeyProblemDetail(parseErr))
 		return
 	}
-	if !allowedSSHKeyTypes[pk.Type()] {
+	if !allowedSSHKeyTypes[key.Type()] {
 		WriteProblem(w, r, http.StatusUnprocessableEntity, "validation_failed",
-			"SSH key type not allowed: "+pk.Type())
+			"SSH key type not allowed: "+key.Type())
 		return
 	}
-	fingerprint := ssh.FingerprintSHA256(pk)
 	row := &db.SSHKey{
 		OrgID:       apiKey.OrgID,
 		UserID:      apiKey.UserID,
 		Name:        req.Name,
-		PublicKey:   req.PublicKey,
-		Fingerprint: fingerprint,
+		PublicKey:   key.Line,
+		Fingerprint: key.Fingerprint(),
 	}
 	store := deps.resolveSSHKeyStore()
 	if err := store.CreateSSHKey(r.Context(), row); err != nil {

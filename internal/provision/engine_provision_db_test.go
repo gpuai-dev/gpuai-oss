@@ -12,6 +12,7 @@ import (
 	"github.com/gpuai-dev/gpuai-oss/internal/config"
 	"github.com/gpuai-dev/gpuai-oss/internal/db"
 	"github.com/gpuai-dev/gpuai-oss/internal/provider"
+	"github.com/gpuai-dev/gpuai-oss/internal/sshkey/sshkeytest"
 	"github.com/gpuai-dev/gpuai-oss/internal/tunnel"
 	"github.com/jackc/pgx/v5/pgconn"
 )
@@ -122,7 +123,7 @@ func TestProvision_PortConflict_PersistFails_TerminatesUpstream(t *testing.T) {
 		OrgID:       orgID,
 		UserID:      userID,
 		Name:        "test-portconflict-key",
-		PublicKey:   "ssh-ed25519 AAAAC3test test@portconflict",
+		PublicKey:   sshkeytest.Ed25519A,
 		Fingerprint: "SHA256:portconflict-" + stamp,
 	}
 	if err := pool.CreateSSHKey(ctx, sshKey); err != nil {

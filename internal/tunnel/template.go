@@ -5,9 +5,12 @@ import (
 	_ "embed"
 	"encoding/base64"
 	"fmt"
+	"log/slog"
 	"regexp"
 	"strings"
 	"text/template"
+
+	"github.com/gpuai-dev/gpuai-oss/internal/sshkey"
 )
 
 //go:embed templates/bootstrap.sh.tmpl
@@ -24,6 +27,9 @@ var bootstrapTmpl = template.Must(
 			}
 			return GPUCheckShadowSeconds
 		},
+		// authorizedKeyWords renders the authorized_keys lines as quoted
+		// printf arguments (see AuthorizedKeyWords).
+		"authorizedKeyWords": AuthorizedKeyWords,
 	}).Parse(bootstrapTmplStr),
 )
 
@@ -67,6 +73,59 @@ var (
 	// mismatch means a bug or tampering, not a legitimate URL.
 	mirrorURLRegex = regexp.MustCompile(`^https://[A-Za-z0-9._~:/?#@!$&*+,;=%()\[\]-]+$`)
 )
+
+// The bootstrap line that writes the authorized_keys file: the quoted keys
+// sit between the prefix and the suffix. AuthorizedKeysFromBootstrap reads it
+// back.
+const (
+	authorizedKeysLinePrefix = `printf '%s\n' `
+	authorizedKeysLineSuffix = ` > /root/.ssh/authorized_keys`
+)
+
+// AuthorizedKeyLines returns the authorized_keys lines the bootstrap installs
+// for the newline-separated keys value: one line per key, each held to a
+// single clean line (sshkey.FromStored). A line that holds no usable key is
+// left out and logged, so a bad value can cost a customer that key but can
+// never add a line they did not register.
+func AuthorizedKeyLines(keys string) []string {
+	var out []string
+	for _, raw := range strings.Split(keys, "\n") {
+		if strings.TrimSpace(raw) == "" {
+			continue
+		}
+		line, _, ok := sshkey.FromStored(raw)
+		if !ok {
+			slog.Warn("bootstrap: left out an authorized_keys line that is not a public key")
+			continue
+		}
+		out = append(out, line)
+	}
+	return out
+}
+
+// AuthorizedKeyWords renders the authorized_keys lines for keys as
+// single-quoted printf arguments (sshkey.ShellWords). The bootstrap prints
+// them into the file, so key text is never shell source and cannot end a
+// quoted block or add a command. Empty keys (a keyless launch) render no
+// arguments, which leaves the file without a key.
+func AuthorizedKeyWords(keys string) string {
+	return sshkey.ShellWords(AuthorizedKeyLines(keys))
+}
+
+// AuthorizedKeysFromBootstrap reads back the authorized_keys lines a rendered
+// bootstrap installs. It returns nil when the script carries none.
+func AuthorizedKeysFromBootstrap(script string) []string {
+	for _, ln := range strings.Split(script, "\n") {
+		v, found := strings.CutPrefix(strings.TrimSpace(ln), authorizedKeysLinePrefix)
+		if !found {
+			continue
+		}
+		if v, found = strings.CutSuffix(v, authorizedKeysLineSuffix); found {
+			return sshkey.ParseShellWords(v)
+		}
+	}
+	return nil
+}
 
 // ValidateBootstrapData validates all fields of BootstrapData, returning a
 // combined error listing all validation failures.

@@ -11,6 +11,7 @@ import (
 	"github.com/gpuai-dev/gpuai-oss/internal/config"
 	"github.com/gpuai-dev/gpuai-oss/internal/db"
 	"github.com/gpuai-dev/gpuai-oss/internal/provider"
+	"github.com/gpuai-dev/gpuai-oss/internal/sshkey/sshkeytest"
 )
 
 // SSH cross-org assertion in Engine.Provision.
@@ -71,7 +72,7 @@ func seedTwoOrgsWithKey(t *testing.T, ctx context.Context, pool *db.Pool, stamp 
 		OrgID:       orgAID,
 		UserID:      userAID,
 		Name:        "key-a-" + stamp,
-		PublicKey:   "ssh-ed25519 AAAAC3xorgA key-a@xorg",
+		PublicKey:   sshkeytest.Ed25519A,
 		Fingerprint: "SHA256:xorg-a-" + stamp,
 	}
 	if err := pool.CreateSSHKey(ctx, keyA); err != nil {
@@ -84,7 +85,7 @@ func seedTwoOrgsWithKey(t *testing.T, ctx context.Context, pool *db.Pool, stamp 
 		OrgID:       orgBID,
 		UserID:      userBID,
 		Name:        "key-b-" + stamp,
-		PublicKey:   "ssh-ed25519 AAAAC3xorgB key-b@xorg",
+		PublicKey:   sshkeytest.Ed25519B,
 		Fingerprint: "SHA256:xorg-b-" + stamp,
 	}
 	if err := pool.CreateSSHKey(ctx, keyB); err != nil {

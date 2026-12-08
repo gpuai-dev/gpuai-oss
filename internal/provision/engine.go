@@ -24,6 +24,7 @@ import (
 	"github.com/gpuai-dev/gpuai-oss/internal/manifest"
 	"github.com/gpuai-dev/gpuai-oss/internal/provider"
 	"github.com/gpuai-dev/gpuai-oss/internal/spotrouter"
+	"github.com/gpuai-dev/gpuai-oss/internal/sshkey"
 	"github.com/gpuai-dev/gpuai-oss/internal/tunnel"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
@@ -2436,6 +2437,38 @@ func (e *Engine) Provision(ctx context.Context, req ProvisionRequest) (resp *Pro
 			}
 		}
 	}
+	// Hold every stored key to one clean authorized_keys line before anything
+	// below uses it. The create handler stores exactly that, but a row written
+	// by an earlier version may hold more than one line; only the key the
+	// customer was shown a fingerprint for is installed, and a value with no
+	// usable key is left out. Done before the key gate so a launch whose only
+	// key is unusable is refused rather than started unreachable.
+	sshPubKeys := make([]string, 0, len(sshKeys))
+	usableKeys := sshKeys[:0:0]
+	for _, k := range sshKeys {
+		line, note, ok := sshkey.FromStored(k.PublicKey)
+		if note != "" {
+			e.logger.Warn("stored ssh key is not one clean line",
+				slog.String("instance_id", instanceID),
+				slog.String("org_id", k.OrgID),
+				slog.String("ssh_key_id", k.SSHKeyID),
+				slog.String("problem", note),
+				slog.Bool("installed", ok),
+			)
+		}
+		if !ok {
+			continue
+		}
+		usableKeys = append(usableKeys, k)
+		sshPubKeys = append(sshPubKeys, line)
+	}
+	// Keys named in the request that all turned out unusable are a stated
+	// intent we cannot satisfy, same as ids that resolve to no rows above.
+	if len(req.SSHKeyIDs) > 0 && len(usableKeys) == 0 {
+		return nil, ErrSSHKeysNotFound
+	}
+	sshKeys = usableKeys
+
 	// Whether this provision gets the browser web console (v76). Computed
 	// before the key gate below because it doubles as the keyless launch's
 	// reachability guarantee.
@@ -2449,12 +2482,6 @@ func (e *Engine) Provision(ctx context.Context, req ProvisionRequest) (resp *Pro
 		// no key the node would be flat-out unreachable, so refuse rather than
 		// bill for a brick.
 		return nil, ErrSSHKeysNotFound
-	}
-
-	// Collect public keys.
-	sshPubKeys := make([]string, 0, len(sshKeys))
-	for _, k := range sshKeys {
-		sshPubKeys = append(sshPubKeys, k.PublicKey)
 	}
 
 	// Generate the per-instance app basic-auth credential whenever a

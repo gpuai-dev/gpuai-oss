@@ -9,4 +9,5 @@ regexes = [
   '''^gpuai_live_xyz1$''',           # internal/db/api_keys_test.go key prefix
   '''^tok_frp_test_abc123def456$''', # internal/tunnel FRP token fixture
   '''^internal-token$''',            # internal/tunnel probe bearer fixture
+  '''^sshkeytest\.[A-Za-z0-9]+$''',  # Go identifiers of public SSH test keys (internal/sshkey/sshkeytest)
 ]

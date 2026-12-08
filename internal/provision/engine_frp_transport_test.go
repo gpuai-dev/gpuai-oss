@@ -8,6 +8,7 @@ import (
 
 	"github.com/gpuai-dev/gpuai-oss/internal/config"
 	"github.com/gpuai-dev/gpuai-oss/internal/provider"
+	"github.com/gpuai-dev/gpuai-oss/internal/sshkey/sshkeytest"
 	"github.com/gpuai-dev/gpuai-oss/internal/tunnel"
 )
 
@@ -20,7 +21,7 @@ func transportTestBootstrapData() *tunnel.BootstrapData {
 		FRPServerPort:     7000,
 		FRPToken:          "tok",
 		RemotePort:        10042,
-		SSHAuthorizedKeys: "ssh-ed25519 AAAAC3Nz test@host",
+		SSHAuthorizedKeys: sshkeytest.Ed25519A,
 		InternalToken:     "itok",
 		Hostname:          "gpu-transport.example.com",
 		CallbackURL:       "https://api.example.com/internal/instances/gpu-transport/ready",

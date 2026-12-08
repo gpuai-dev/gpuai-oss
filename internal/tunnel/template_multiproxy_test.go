@@ -16,6 +16,8 @@ package tunnel
 import (
 	"strings"
 	"testing"
+
+	"github.com/gpuai-dev/gpuai-oss/internal/sshkey/sshkeytest"
 )
 
 // baseBootstrap returns a BootstrapData with all pre-existing required fields
@@ -27,7 +29,7 @@ func baseBootstrap() BootstrapData {
 		FRPServerPort:     7000,
 		FRPToken:          "frp-token",
 		RemotePort:        10002,
-		SSHAuthorizedKeys: "ssh-ed25519 AAAA test@example.com",
+		SSHAuthorizedKeys: sshkeytest.Ed25519A,
 		InternalToken:     "internal-token",
 		Hostname:          "gpu-abcd1234.example.com",
 		CallbackURL:       "https://api.example.com/internal/instances/gpu-abcd1234/ready",
