@@ -14,7 +14,7 @@ Go toolchain is needed.
 ```sh
 brew install gpuai-dev/tap/gpu
 # or
-curl -fsSL https://gpu.ai/install | sh
+curl -fsSL https://gpu.ai/install | bash
 ```
 
 Point it at your server with two environment variables:

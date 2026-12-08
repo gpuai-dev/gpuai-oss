@@ -45,11 +45,12 @@ newer) and an SSH client. Go is only needed to build from source.
 git clone https://github.com/gpuai-dev/gpuai-oss.git
 cd gpuai-oss
 docker compose -f deploy/docker-compose.yml --profile mock up -d --build
-curl http://localhost:8080/v1/health
+curl -fsS --retry 30 --retry-delay 1 --retry-all-errors http://localhost:8080/v1/health
 ```
 
-The health check prints `{"status":"ok"}`. The first build takes a few
-minutes. The mock supplier needs the Docker socket to start instance
+The health check prints `{"status":"ok"}`. The server takes a few seconds to
+start after `up` returns, so the check retries until it answers. The first
+build takes a few minutes. The mock supplier needs the Docker socket to start instance
 containers, so only run this profile on a machine you control.
 
 **2. Create an API key.** The key is printed once and only its hash is stored.
@@ -61,7 +62,7 @@ KEY=$(docker compose -f deploy/docker-compose.yml exec -T gpuctl gpuctl apikey c
 **3. Install the CLI and point it at your server.**
 
 ```sh
-brew install gpuai-dev/tap/gpu          # or: curl -fsSL https://gpu.ai/install | sh
+brew install gpuai-dev/tap/gpu          # or: curl -fsSL https://gpu.ai/install | bash
 export GPUAI_API_BASE=http://localhost:8080/v1
 export GPUAI_API_KEY="$KEY"
 ```
@@ -171,7 +172,7 @@ macOS and Linux, on amd64 and arm64. It talks to a self-hosted server when
 ```sh
 brew install gpuai-dev/tap/gpu
 # or
-curl -fsSL https://gpu.ai/install | sh
+curl -fsSL https://gpu.ai/install | bash
 
 export GPUAI_API_BASE=http://localhost:8080/v1    # your gpuctl, including /v1
 export GPUAI_API_KEY=<key from gpuctl apikey create>
@@ -179,7 +180,7 @@ export GPUAI_API_KEY=<key from gpuctl apikey create>
 
 The install script puts `gpu` in `/usr/local/bin` and may ask for sudo. Set
 `INSTALL_DIR` to install elsewhere, for example
-`curl -fsSL https://gpu.ai/install | INSTALL_DIR=$HOME/.local/bin sh`.
+`curl -fsSL https://gpu.ai/install | INSTALL_DIR=$HOME/.local/bin bash`.
 
 Three things to know about the prebuilt CLI on a self-hosted server:
 
