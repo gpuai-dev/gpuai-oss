@@ -6,7 +6,7 @@ import (
 	"github.com/gpuai-dev/gpuai-oss/internal/db"
 )
 
-// HG-01 regression: instanceToPublic is the production read-path mapper for
+// Regression: instanceToPublic is the production read-path mapper for
 // GET /v1/instances{,/{id}}. It must derive connection.app_url for a running
 // template instance (so a caller who didn't capture the one-time deploy output
 // can recover the URL), and must NOT emit it for raw instances or when AppsHost
@@ -60,7 +60,7 @@ func TestInstanceToPublic_AppURL(t *testing.T) {
 		}
 	})
 
-	// v74 (revising D6 surface-once) + GPU-59: on a plain (redacted) read the
+	// v74: on a plain (redacted) read the
 	// persisted app_user is re-surfaced alongside app_url, but the password is
 	// OMITTED — it returns only when includeCredentials is true (the
 	// ?include=credentials opt-in on the single-instance GET).
@@ -74,7 +74,7 @@ func TestInstanceToPublic_AppURL(t *testing.T) {
 			t.Fatal("expected Connection")
 		}
 		if out.Connection.AppUser != "gpuai" || out.Connection.AppPassword != "" {
-			t.Errorf("app creds = %q/%q; want gpuai/<empty> (GPU-59 redaction)",
+			t.Errorf("app creds = %q/%q; want gpuai/<empty> (redaction)",
 				out.Connection.AppUser, out.Connection.AppPassword)
 		}
 	})

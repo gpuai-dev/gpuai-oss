@@ -11,7 +11,7 @@ import (
 	"github.com/gpuai-dev/gpuai-oss/internal/provider"
 )
 
-// --- launch-outcome breaker (GPU-108 follow-up) ---
+// --- launch-outcome breaker ---
 
 // tripLaunchKey drives a breaker to Tripped for (providerName, gpuType, gpuCount).
 func tripLaunchKey(b *availability.Breaker, providerName string, gpuType provider.GPUType, gpuCount, times int) {

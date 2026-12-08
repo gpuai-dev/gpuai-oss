@@ -1,6 +1,6 @@
 package db
 
-// Tests for the Phase 39 role seam (SEC-01, SEC-02): normalizeClerkRole is a
+// Tests for the role seam: normalizeClerkRole is a
 // pure unit test; the EnsureOrgAndUser role-sync and GetUserRole/UpdateUserRole
 // tests are DB-gated (skip without DATABASE_TEST_URL, like every other db
 // integration test).
@@ -29,7 +29,7 @@ func newRoleTestPool(t *testing.T) *Pool {
 }
 
 // ---------------------------------------------------------------------------
-// A WR-08: a malformed id is "no such user", not "I could not tell"
+// A a malformed id is "no such user", not "I could not tell"
 // ---------------------------------------------------------------------------
 
 // TestOrganizationsSource_MalformedIDIsNotFound is the no-Postgres half of the
@@ -38,7 +38,7 @@ func newRoleTestPool(t *testing.T) *Pool {
 // Both lookups key on the users.user_id UUID column, so an empty or non-UUID id
 // fails the cast inside Postgres and arrives as SQLSTATE 22P02 rather than
 // pgx.ErrNoRows. Returning that raw is what let a permanently unresolvable id
-// read as a transient failure one layer up (86-REVIEW A WR-08): the identity
+// read as a transient failure one layer up: the identity
 // resolver and the fail-closed role gate both split "definitively absent" from
 // "could not determine", and a driver error lands on the wrong side of that
 // split every time.

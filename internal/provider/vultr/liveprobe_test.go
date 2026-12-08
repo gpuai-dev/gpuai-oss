@@ -31,24 +31,24 @@ func TestLiveProbe_MapStatus(t *testing.T) {
 	// Brand the probe with the smoke grammar ("smoke-gpu-<unix>-<suffix>") so a
 	// probe VM that outlives its teardown — Ctrl-C mid-poll, or a Terminate that
 	// fails — is still visible to the leak sweep and reapable. A bespoke label
-	// would be owned by nothing and bill silently, which is the exact 2026-09-06
-	// shape this package was just hardened against. The prefix is written out
+	// would be owned by nothing and bill silently, which is the exact leak
+	// shape this package is hardened against. The prefix is written out
 	// rather than imported because internal/provider must not depend on
 	// tests/providers; it is asserted against tests/providers.SmokePrefix there.
 	label := fmt.Sprintf("smoke-gpu-%d-probe", time.Now().Unix())
 	ctx, cancel := context.WithTimeout(context.Background(), 12*time.Minute)
 	defer cancel()
 
-	// Pick a region that actually has the plan RIGHT NOW. The first version of
-	// this probe hardcoded "ewr" and red-alerted the moment ewr lost stock
-	// (2026-09-16) — paging "the adapter's state model may have drifted" for
-	// what was purely capacity. That is the same capacity-vs-correctness
+	// Pick a region that actually has the plan RIGHT NOW. A probe with a
+	// hardcoded region red-alerts the moment that region loses stock,
+	// paging "the adapter's state model may have drifted" for
+	// what is purely capacity. That is the same capacity-vs-correctness
 	// confusion this probe exists to eliminate, just pointing the other way.
 	//
 	// The plan is the cheapest whole-GPU SKU. The fractional A16 slice this
-	// used to run on (vcg-a16-2c-8g-2vram, $0.059/hr) left the catalog around
-	// 2026-10-12, when Vultr dropped every vGPU slice and moved its whole-GPU
-	// plans to plan type "vdm"; dead-SKU Fatalf below caught it daily.
+	// used to run on (vcg-a16-2c-8g-2vram) left the catalog
+	// when Vultr dropped every vGPU slice and moved its whole-GPU
+	// plans to plan type "vdm"; the dead-SKU Fatalf below catches that.
 	const probePlan = "vcg-a16-6c-60g-16vram"
 	regions := probeRegionsFor(ctx, t, a, probePlan)
 	if len(regions) == 0 {
@@ -63,11 +63,10 @@ func TestLiveProbe_MapStatus(t *testing.T) {
 	//
 	//   1. Anything else is ops-actionable and must page, not skip. The client
 	//      maps our own account gates ("maximum monthly fee limit", "minimum
-	//      deposit", "Unauthorized IP address" — all three hit live on this
-	//      account 2026-08-14) to ErrQuotaExceeded precisely so they are not
+	//      deposit", "Unauthorized IP address") to ErrQuotaExceeded
+	//      precisely so they are not
 	//      mistaken for capacity. Swallowing them here would leave the probe
-	//      silently dead and green, which is worse than the false alarm this
-	//      PR removes.
+	//      silently dead and green, which is worse than a false alarm.
 	//   2. createInstance is deliberately a SINGLE attempt because POST
 	//      /instances is not idempotent: a 5xx or transport error may land
 	//      AFTER Vultr created the VM. Retrying in another region would then

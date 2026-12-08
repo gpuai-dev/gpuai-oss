@@ -15,7 +15,8 @@ import (
 	"testing"
 )
 
-// instance_events_constraint_test.go is the drift guard for GPU-50.
+// instance_events_constraint_test.go is the drift guard between
+// Go event_type literals and the SQL CHECK constraint.
 //
 // THE BUG IT EXISTS TO PREVENT: internal/spotrouter/watcher.go shipped writing
 // event_type 'preemption_warned' / 'preemption_reclaimed' through
@@ -79,20 +80,20 @@ func TestInstanceEventTypesMatchCheckConstraint(t *testing.T) {
 		if _, ok := allowed[lit]; !ok {
 			t.Errorf("event_type %q is written by %s but is NOT in the %s value list (%s).\n"+
 				"Add a migration widening the constraint — an unlisted type fails every INSERT "+
-				"with SQLSTATE 23514, which CreateInstanceEvent's callers only log (GPU-50).",
+				"with SQLSTATE 23514, which CreateInstanceEvent's callers only log.",
 				lit, used[lit], checkConstraintName, filepath.Base(srcFile))
 		}
 	}
 }
 
-// TestPreemptionEventTypesAdmitted pins the specific GPU-50 regression: if the
+// TestPreemptionEventTypesAdmitted pins the specific regression: if the
 // v91 migration is ever reverted or rewritten without these two values, the
 // spot-preemption audit trail silently disappears again.
 func TestPreemptionEventTypesAdmitted(t *testing.T) {
 	allowed, srcFile := latestEventTypeConstraint(t, repoRoot(t))
 	for _, want := range []string{"preemption_warned", "preemption_reclaimed"} {
 		if _, ok := allowed[want]; !ok {
-			t.Errorf("%s must admit %q (GPU-50: spotrouter writes it on every spot preemption); "+
+			t.Errorf("%s must admit %q (spotrouter writes it on every spot preemption); "+
 				"latest definition is %s", checkConstraintName, want, filepath.Base(srcFile))
 		}
 	}

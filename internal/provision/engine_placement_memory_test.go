@@ -147,9 +147,9 @@ func TestProvision_PinTheRequestExcludesIsNotRemembered(t *testing.T) {
 // A pin on a provider this launch skipped or could not list says nothing about
 // the offering: a listing error (expired key, rate limit, outage), a disabled
 // provider, a provider gate the request fails (certified on a provider that
-// cannot run the certified image), or the launch-outcome breaker. Proven
-// before the fix: two pins during a 401 left the offering hidden for 15
-// minutes after the outage ended.
+// cannot run the certified image), or the launch-outcome breaker. Otherwise
+// pins made during a 401 would leave the offering hidden after the outage
+// ended.
 func TestProvision_PinOnSkippedProviderIsNotRemembered(t *testing.T) {
 	cases := map[string]struct {
 		provider string

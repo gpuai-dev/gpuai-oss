@@ -13,7 +13,7 @@ import (
 // column. A malformed id can never match a row, so the two cases are the same
 // answer to the caller, and mapping both to the method's not-found contract
 // keeps existence-hiding intact. Without this, every uuid-keyed public route
-// surfaced a malformed path id as HTTP 500 (GPU-65).
+// surfaced a malformed path id as HTTP 500.
 func isNoRowsOrInvalidID(err error) bool {
 	if errors.Is(err, pgx.ErrNoRows) {
 		return true

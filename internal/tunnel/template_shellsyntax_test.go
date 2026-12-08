@@ -40,7 +40,7 @@ func TestRenderBootstrapShellSyntax(t *testing.T) {
 	term.AppBasicAuthPass = "p"
 	term.TtydMirrorURL = "https://mirror.example.com/ttyd/ttyd_1.7.7_x86_64?X-Amz-Expires=3600&X-Amz-Signature=ab%2Fc"
 
-	// Certified-VM variant (GPU-57): section 7b's docker-run block, the
+	// Certified-VM variant: section 7b's docker-run block, the
 	// liveness poll, and the conditional frpc SSH proxy are all new shell.
 	certified := baseBootstrap()
 	certified.CertifiedImage = true
@@ -48,7 +48,7 @@ func TestRenderBootstrapShellSyntax(t *testing.T) {
 	certified.PinnedImageRef = "registry.example.com/certified@sha256:6422f5ac0000000000000000000000000000000000000000000000000000dead"
 	certified.DriverFloor = "550"
 
-	// Customer-image-on-VM variant (Phase 3): section 7c's docker-run block,
+	// Customer-image-on-VM variant: section 7c's docker-run block,
 	// the b64 argv/env plumbing, and the inspect brace assembly are all new
 	// shell.
 	customerVM := baseBootstrap()

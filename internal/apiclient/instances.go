@@ -43,8 +43,8 @@ type Instance struct {
 	// is currently in. Present exactly when Status is "unreachable".
 	UnreachableSince *time.Time `json:"unreachable_since,omitempty"`
 
-	// AutoTerminateHours is the runtime limit this instance was launched with
-	//, echoed back by the server. nil/absent = no limit — cliprint
+	// AutoTerminateHours is the runtime limit this instance was launched with,
+	// echoed back by the server. nil/absent = no limit — cliprint
 	// omits the row rather than printing "none".
 	AutoTerminateHours *int `json:"auto_terminate_hours,omitempty"`
 	// AutoTerminateAt is when that limit expires and the platform terminates
@@ -56,8 +56,8 @@ type Instance struct {
 
 	// Environment is the launch environment class the server resolved for this
 	// instance: "certified", "raw_vm", or "provider_template" —
-	// certified may carry a framework sub-choice as "certified:<framework>"
-	//. The CLI renders it as a branding
+	// certified may carry a framework sub-choice as "certified:<framework>".
+	// The CLI renders it as a branding
 	// string. Empty when the server does not (yet) report it — cliprint omits
 	// the row rather than showing a blank.
 	Environment string `json:"environment,omitempty"`
@@ -193,8 +193,8 @@ type CreateInstanceRequest struct {
 	// unattended run whose client is already gone. Bounds are 1..720 (30
 	// days); an explicit 0 is refused rather than read as "no limit".
 	AutoTerminateHours *int `json:"auto_terminate_hours,omitempty"`
-	// Image launches the instance from a customer-supplied container image
-	//, e.g. "pytorch/pytorch:2.4.1-cuda12.4-cudnn9-devel"
+	// Image launches the instance from a customer-supplied container image,
+	// e.g. "pytorch/pytorch:2.4.1-cuda12.4-cudnn9-devel"
 	// or "ghcr.io/acme/trainer:v1". The image must be publicly pullable and
 	// linux/amd64 — the server verifies both synchronously (a bad image fails
 	// the request, not the launch) and digest-pins the launch. Mutually

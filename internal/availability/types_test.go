@@ -13,22 +13,16 @@ import (
 	"github.com/gpuai-dev/gpuai-oss/internal/provider"
 )
 
-// --- Phase 17 Wave 0: availability normalize + struct shape contracts ---
+// --- Region normalization and struct shape contracts ---
 //
-// These tests establish the contract Plan 17-03 (Wave 3) implements. Per the
-// Wave 0 scaffolding pattern from Plan 15-01 (STATE.md decision [Phase 15-01]:
-// "Wave 0 test scaffolding pattern: create test seams BEFORE implementation,
-// intentional red tests become Wave N+1 contracts"), tests below COMPILE today
-// against the existing package surface and run as RED until Wave 3 ships
-// `availability.normalize(rawRegion, datacenter, providerName) string`.
+// These tests pin Normalize(rawRegion, datacenter, providerName) and the
+// shape of AvailableOffering.
 //
-// TestAvailableOfferingNoProviderField passes today and is a regression guard
-// for D-11 (defense-by-omission — provider identity must never appear on
-// AvailableOffering).
+// TestAvailableOfferingNoProviderField is a regression guard for defense by
+// omission: provider identity must never appear on AvailableOffering.
 
 // TestNormalize_AllProviders covers the canonical region mapping for every
-// supported provider source. Wave 3 of Plan 17 ships normalize() in this
-// package; until then this test is RED (compile error: undefined: normalize).
+// supported provider source.
 func TestNormalize_AllProviders(t *testing.T) {
 	tests := []struct {
 		name            string
@@ -76,11 +70,9 @@ func TestNormalize_AllProviders(t *testing.T) {
 
 // TestNormalize_UnmappedPassthrough verifies that an unmapped raw region
 // passes through unchanged AND emits a slog.Warn with provider + raw_region
-// k/v pairs (D-07: "Unmapped passthrough + warn" — the contract is that
+// k/v pairs ("Unmapped passthrough + warn" — the contract is that
 // unknown DCs do NOT crash; they bubble up unchanged so the catalog still
 // lists them, while ops gets a structured warning to extend the mapping).
-//
-// RED until Wave 3 ships normalize() with the slog.Warn side effect.
 func TestNormalize_UnmappedPassthrough(t *testing.T) {
 	var buf bytes.Buffer
 	originalDefault := slog.Default()
@@ -107,17 +99,15 @@ func TestNormalize_UnmappedPassthrough(t *testing.T) {
 }
 
 // TestAvailableOfferingNoProviderField is a structural regression guard for
-// D-11 (defense-by-omission): the customer-facing AvailableOffering must NOT
+// defense by omission: the customer-facing AvailableOffering must NOT
 // contain a Provider field, so provider identity can never leak via
-// json.Marshal even if a future planner forgets to filter it.
-//
-// PASSES today. The test is checked into Wave 0 so any future change that
+// json.Marshal even if a later change forgets to filter it. Any change that
 // adds a Provider field is blocked at the test layer immediately.
 func TestAvailableOfferingNoProviderField(t *testing.T) {
 	typ := reflect.TypeOf(AvailableOffering{})
 	for i := 0; i < typ.NumField(); i++ {
 		if typ.Field(i).Name == "Provider" {
-			t.Fatal("AvailableOffering must NOT contain Provider field (D-11 defense by omission)")
+			t.Fatal("AvailableOffering must NOT contain Provider field (defense by omission)")
 		}
 	}
 }
@@ -166,12 +156,10 @@ func TestToAvailableOffering_CommunityStamp(t *testing.T) {
 	}
 }
 
-// TestStampCertified — Phase 63 Wave 0 (Plan 01, RED until the stamp is
-// written). ToAvailableOffering must, at cache-write time, stamp the three new
-// name-derived CLASS fields (CertifiedImage, DeploymentType, OfferingID)
-// alongside the existing InstantBoot/Community stamps — the same
-// attribute-survives-the-strip pattern. RED because ToAvailableOffering does not
-// yet compute them (they read zero-value).
+// TestStampCertified — ToAvailableOffering must, at cache-write time, stamp
+// the three name-derived CLASS fields (CertifiedImage, DeploymentType,
+// OfferingID) alongside the InstantBoot/Community stamps — the same
+// attribute-survives-the-strip pattern.
 func TestStampCertified(t *testing.T) {
 	// The VM fixture is a VM provider that can run the Certified Image.
 	vm := ToAvailableOffering(provider.GPUOffering{
@@ -308,8 +296,8 @@ func TestToAvailableOffering_VMCapablePassthrough(t *testing.T) {
 	}
 }
 
-// TestToAvailableOffering_CommunityNoFabricatedClaims — WR-03 (Phase 58
-// review), generalized by the configurable-disk work: an unreported spec is an
+// TestToAvailableOffering_CommunityNoFabricatedClaims — truth in catalog,
+// generalized by the configurable-disk work: an unreported spec is an
 // honest unknown, never a claim. For a community offering instant_boot must be
 // false, the provisioning estimate must be the conservative community
 // placeholder, and the unverifiable storage/uptime fills must stay 0. A
@@ -329,7 +317,7 @@ func TestToAvailableOffering_CommunityNoFabricatedClaims(t *testing.T) {
 	}, DefaultMarkupPct, DefaultMinRetailMarkupPct, 0, 0, 0)
 
 	if comm.InstantBoot {
-		t.Errorf("community offering: InstantBoot = true, want false (WR-03 truth-in-catalog)")
+		t.Errorf("community offering: InstantBoot = true, want false (truth-in-catalog)")
 	}
 	if comm.StorageGB != 0 {
 		t.Errorf("community offering: StorageGB = %d, want 0 (no verified disk spec — no 40 GB fill)", comm.StorageGB)
@@ -361,7 +349,7 @@ func TestToAvailableOffering_CommunityNoFabricatedClaims(t *testing.T) {
 	}
 }
 
-// TestToAvailableOffering_CommunityReliabilityScore — VERIF-03: a community
+// TestToAvailableOffering_CommunityReliabilityScore — a community
 // row's AvgUptimePct is the machine's EARNED reliability_score when it has one
 // (o.ReliabilityScore != nil), replacing the deliberate hard-coded 0. An
 // unscored machine (nil) stays 0 — the honest "unknown" the frontend renders as
@@ -471,14 +459,14 @@ func TestOfferingID_CapacityClassDistinct(t *testing.T) {
 	}
 }
 
-// TestOfferingID_UpstreamGPUIDDistinct — GPU-55. The pin id must name a
-// PRODUCT, not just a class. The regression case is the live 2026-08-14 hit:
-// one provider's 4x A6000 high-performance plan (54 vCPU / 256 GB) and its plain
-// 4x A6000 plan (30 / 192) are the same provider/type/region/count/tier/class at the SAME
-// 188¢ price, so a class-only seed gave them ONE id. When the advertised
-// variant drained, the re-polled dedup winner was the sibling, the pin still
-// matched, and the engine forwarded the sibling's UpstreamGPUID — a same-price,
-// lower-spec node, which is the exact silent substitution D-63-08 forbids.
+// TestOfferingID_UpstreamGPUIDDistinct — the pin id must name a PRODUCT, not
+// just a class. The regression case: one provider's high-spec 4-GPU plan and
+// its plain 4-GPU plan of the same model are the same
+// provider/type/region/count/tier/class at the SAME price, so a class-only
+// seed gives them ONE id. When the advertised variant drains, the re-polled
+// dedup winner is the sibling, the pin still matches, and the engine forwards
+// the sibling's UpstreamGPUID — a same-price, lower-spec node, which is the
+// exact silent substitution the pin forbids.
 //
 // The same collision arises wherever an adapter's GPU-name mapping is
 // many-to-one (A100 PCIe and A100-SXM4 both normalize to a100_80gb) and the colliding rows carry
@@ -564,7 +552,7 @@ func TestOfferingID_EmptyUpstreamGPUIDStable(t *testing.T) {
 	}
 }
 
-// TestCanonicalRegionMapValuesSelfMap — WR-04 invariant: every terminal
+// TestCanonicalRegionMapValuesSelfMap — invariant: every terminal
 // canonical VALUE of canonicalRegionMap must also be a KEY that maps to
 // itself. Otherwise an already-canonical input (e.g. a community supplier
 // correctly declaring "india-south") passes the IsCanonicalRegion gate but
@@ -583,9 +571,9 @@ func TestCanonicalRegionMapValuesSelfMap(t *testing.T) {
 	}
 }
 
-// TestNormalize_CanonicalCommunityRegionsNoWarn — WR-04: a community supplier
+// TestNormalize_CanonicalCommunityRegionsNoWarn — a community supplier
 // declaring any terminal canonical bucket must resolve via a direct map hit
-// (identity) with ZERO "unmapped native region" warnings — the Pitfall-4
+// (identity) with ZERO "unmapped native region" warnings — the
 // no-Warn-spam design for the poll path.
 func TestNormalize_CanonicalCommunityRegionsNoWarn(t *testing.T) {
 	var buf bytes.Buffer
@@ -606,42 +594,41 @@ func TestNormalize_CanonicalCommunityRegionsNoWarn(t *testing.T) {
 	}
 }
 
-// TestRetailPrice_FloorRegressionCases — the five REAL below-cost launches the
-// 2026-07 prod billing audit surfaced (23 of 492 instances priced under
-// upstream cost). Each case reproduces the audited bad retail through the raw
-// markup formula first — locking in that the fixture models the actual prod
-// failure — then proves the floored RetailPrice clamps it to
+// TestRetailPrice_FloorRegressionCases — five below-cost shapes the floor
+// exists to close. Each case reproduces the below-cost retail through the raw
+// markup formula first — locking in that the fixture models the failure —
+// then proves the floored RetailPrice clamps it to
 // wholesale × (1 + 5%) rounded UP to the cent, i.e. ≥ upstream×1.05 always.
 //
-// In prod the bad retail arose two ways that are indistinguishable at this
+// A below-cost retail arises two ways that are indistinguishable at this
 // layer: a zero/negative effective markup (PRICING_MARKUP_PCT_<NAME> is not
 // range-validated; at 0% math.Round rounds sub-cent wholesale DOWN — the
-// h100_pcie and l40 rows), and upstream list-price drift between poll and
-// launch (the marked-up stale list undercut the provider's actual charge —
-// the rtx_pro_6000, rtx_3080, and a100_80gb rows). Both reduce to "configured
-// retail below the current wholesale basis", which is exactly what the
-// negative/zero markups below reproduce against the audited upstream price.
+// first and last rows), and upstream list-price drift between poll and
+// launch (the marked-up stale list undercuts the provider's actual charge —
+// the middle three rows). Both reduce to "configured retail below the current
+// wholesale basis", which is exactly what the negative/zero markups below
+// reproduce.
 func TestRetailPrice_FloorRegressionCases(t *testing.T) {
 	const minMarkup = DefaultMinRetailMarkupPct // 5.0 — the config default
 	cases := []struct {
 		name      string
-		wholesale float64 // upstream $/hr at launch (audit)
-		markupPct float64 // effective markup that reproduced the audited retail
-		badRetail float64 // what actually shipped, pre-floor (audit)
+		wholesale float64 // upstream $/hr at launch
+		markupPct float64 // effective markup that produces the below-cost retail
+		badRetail float64 // the unfloored result
 		want      float64 // floored retail: ceil-to-cent(wholesale × 1.05)
 	}{
-		{"h100_pcie 1.50 vs 1.5048 (0% markup, sub-cent round-down)", 1.5048, 0, 1.50, 1.59},
-		{"rtx_pro_6000 2.00 vs 2.09 (-4.3% margin)", 2.09, -4.3062, 2.00, 2.20},
-		{"rtx_3080 0.13 vs 0.17 (-24% margin)", 0.17, -23.5294, 0.13, 0.18},
-		{"a100_80gb 1.47 vs 1.49 (-1.3% margin)", 1.49, -1.3423, 1.47, 1.57},
-		{"l40 0.79 vs 0.792 (0% markup, sub-cent round-down)", 0.792, 0, 0.79, 0.84},
+		{"1.20 vs 1.2048 (0% markup, sub-cent round-down)", 1.2048, 0, 1.20, 1.27},
+		{"1.90 vs 2.00 (-5% margin)", 2.00, -5, 1.90, 2.10},
+		{"0.18 vs 0.24 (-25% margin)", 0.24, -25, 0.18, 0.26},
+		{"1.47 vs 1.50 (-2% margin)", 1.50, -2, 1.47, 1.58},
+		{"0.80 vs 0.804 (0% markup, sub-cent round-down)", 0.804, 0, 0.80, 0.85},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			// The fixture must reproduce the audited regression: the raw
-			// (unfloored) formula yields the exact below-cost retail prod shipped.
+			// The fixture must reproduce the regression: the raw (unfloored)
+			// formula yields the below-cost retail.
 			if raw := markedUpRetail(tc.wholesale, tc.markupPct); raw != tc.badRetail {
-				t.Fatalf("markedUpRetail(%v, %v) = %v, want the audited %v — fixture no longer reproduces the regression",
+				t.Fatalf("markedUpRetail(%v, %v) = %v, want %v — fixture no longer reproduces the regression",
 					tc.wholesale, tc.markupPct, raw, tc.badRetail)
 			}
 			got := RetailPrice(tc.wholesale, tc.markupPct, minMarkup)
@@ -656,7 +643,7 @@ func TestRetailPrice_FloorRegressionCases(t *testing.T) {
 					got, floor, tc.wholesale)
 			}
 			if got < tc.wholesale*(1+minMarkup/100) {
-				t.Errorf("RetailPrice = %v < wholesale×1.05 = %v — audit invariant violated",
+				t.Errorf("RetailPrice = %v < wholesale×1.05 = %v — floor invariant violated",
 					got, tc.wholesale*(1+minMarkup/100))
 			}
 		})
@@ -664,9 +651,8 @@ func TestRetailPrice_FloorRegressionCases(t *testing.T) {
 }
 
 // TestRetailPrice_HealthyMarginPassthrough — offerings already priced above
-// the floor pass through byte-identical: the audit's healthy same-GPU
-// siblings (6% default markup over live wholesale) must keep their exact
-// pre-floor retail.
+// the floor pass through byte-identical: rows at a healthy markup must keep
+// their exact pre-floor retail.
 func TestRetailPrice_HealthyMarginPassthrough(t *testing.T) {
 	cases := []struct {
 		name      string
@@ -674,8 +660,8 @@ func TestRetailPrice_HealthyMarginPassthrough(t *testing.T) {
 		markupPct float64
 		want      float64
 	}{
-		{"rtx_pro_6000 healthy sibling 2.09 at 6% -> 2.22", 2.09, 6.0, 2.22},
-		{"h100_pcie healthy sibling 1.67 at 6% -> 1.77", 1.67, 6.0, 1.77},
+		{"healthy margin 2.00 at 6% -> 2.12", 2.00, 6.0, 2.12},
+		{"healthy margin 1.75 at 6% -> 1.86", 1.75, 6.0, 1.86},
 		{"heavy per-provider override untouched (1.50 at 20% -> 1.80)", 1.50, 20.0, 1.80},
 	}
 	for _, tc := range cases {
@@ -712,8 +698,8 @@ func TestRetailPrice_ExactBoundary(t *testing.T) {
 }
 
 // TestRetailPrice_FloorRoundsUpNeverDown — the floor rounds UP to the cent in
-// every case: round-to-nearest is exactly how the audit's sub-cent wholesale
-// rates (1.5048, 0.792) leaked retail below cost. Also locks the two edge
+// every case: round-to-nearest is exactly how sub-cent wholesale rates
+// (1.5048, 0.792) put retail below cost. Also locks the two edge
 // behaviors: a zero min markup still floors at bare wholesale rounded up
 // (degraded config means "never below cost", not "no floor"), and a
 // non-positive wholesale — the reserved tier's deliberate 0 rate — is never
@@ -744,7 +730,7 @@ func TestToAvailableOffering_PriceFloor(t *testing.T) {
 		Provider:     "alpha",
 		GPUType:      provider.GPUTypeL40,
 		GPUCount:     1,
-		PricePerHour: 0.792, // the audited l40 wholesale
+		PricePerHour: 0.792, // sub-cent wholesale
 		Region:       "us-east",
 		Tier:         provider.TierOnDemand,
 	}
@@ -790,7 +776,7 @@ func TestToAvailableOffering_PriceFloor(t *testing.T) {
 // TestToAvailableOffering_OSOptions — the launch OS picker's cache-write stamp:
 // VM offerings carry the manifest's os-id list for their provider, container
 // offerings and unmapped VM providers carry none, and the serialized row leaks
-// only OUR os ids (never a provider-native image slug — D6).
+// only OUR os ids (never a provider-native image slug).
 func TestToAvailableOffering_OSOptions(t *testing.T) {
 	m, err := manifest.LoadEmbedded()
 	if err != nil {
@@ -919,9 +905,9 @@ func TestDiskWholesalePerHour(t *testing.T) {
 // TestDiskWholesalePerHour_FoldsIntoOneRounding is the reason this returns a
 // WHOLESALE addend rather than a retail add-on. RetailPrice's floor rounds UP
 // to the next whole cent, so marking up and rounding the disk term separately
-// would charge a customer 1 GB over the allowance a full cent per hour — about
-// $7.30/month for disk that costs us about $0.10/month. Folding it into the
-// wholesale basis bills the actual overage.
+// would charge a customer 1 GB over the allowance a full cent per hour, many
+// times what that gigabyte costs. Folding it into the wholesale basis bills
+// the actual overage.
 func TestDiskWholesalePerHour_FoldsIntoOneRounding(t *testing.T) {
 	const (
 		gpuWholesale = 2.50
@@ -984,32 +970,30 @@ func TestStockStatusForCount(t *testing.T) {
 // A partner cost discount must reach the customer instead of being clamped
 // back up to the provider's LIST price by the retail floor.
 //
-// Regression for the pricing shape prod shipped until 2026-08-12: a partner
-// invoices 10% under the list price its API reports (a provider cost discount
-// of 10) and is configured to pass that straight through (a provider markup of
-// -10), but the floor was
-// computed against LIST, so it outranked the discounted price on every
-// surface. Real prod numbers: list $1.188, COGS $1.0692, customers billed
-// $1.25 — a ~16.9% upcharge where the config asked for passthrough.
+// The shape this guards: a partner invoices 10% under the list price its API
+// reports (a provider cost discount of 10) and is configured to pass that
+// straight through, but a floor computed against LIST outranks the discounted
+// price on every surface, so the published price lands above list where the
+// configuration asked for passthrough. The numbers are illustrative.
 func TestRetailPrice_PartnerDiscountReachesCustomer(t *testing.T) {
-	const list = 1.188 // the partner's a100_80gb list; we are invoiced 0.9 x this
+	const list = 1.45 // the partner's list price; the invoice is 0.9 x this
 
-	// The shipped defect: a list-basis floor at 5% republished at 1.05 x list.
-	if got := retailFloor(list, 5); math.Abs(got-1.25) > 0.0001 {
-		t.Fatalf("precondition: list-basis floor = %v, want 1.25 (the price prod billed)", got)
+	// The defect shape: a list-basis floor at 5% republishes at 1.05 x list.
+	if got := retailFloor(list, 5); math.Abs(got-1.53) > 0.0001 {
+		t.Fatalf("precondition: list-basis floor = %v, want 1.53", got)
 	}
 
 	// Pricing off true cost passes the partner discount through with markup 0 —
 	// the ONE value that now expresses "pass the partner's deal to the customer".
-	// $1.188 list, 10% partner discount => $1.0692, published at $1.07.
-	if got := RetailPrice(TrueCost(list, 10), 0, 0); math.Abs(got-1.07) > 0.0001 {
-		t.Errorf("RetailPrice(TrueCost(list,10), markup=0, floor=0) = %v, want 1.07", got)
+	// $1.45 list, 10% partner discount => $1.305, published at $1.31.
+	if got := RetailPrice(TrueCost(list, 10), 0, 0); math.Abs(got-1.31) > 0.0001 {
+		t.Errorf("RetailPrice(TrueCost(list,10), markup=0, floor=0) = %v, want 1.31", got)
 	}
 
 	// Even with the 5% floor still configured, the floor is taken over TRUE
-	// cost (ceil(0.9 x list x 1.05) = 1.13), never over list (which gave 1.25).
-	if got := RetailPrice(TrueCost(list, 10), 0, 5); math.Abs(got-1.13) > 0.0001 {
-		t.Errorf("RetailPrice(TrueCost(list,10), markup=0, floor=5) = %v, want 1.13", got)
+	// cost (ceil(0.9 x list x 1.05) = 1.38), never over list (which gave 1.53).
+	if got := RetailPrice(TrueCost(list, 10), 0, 5); math.Abs(got-1.38) > 0.0001 {
+		t.Errorf("RetailPrice(TrueCost(list,10), markup=0, floor=5) = %v, want 1.38", got)
 	}
 
 	// PRICE-NEUTRALITY OF THE v85 SWITCH. The old shape expressed this same
@@ -1024,7 +1008,7 @@ func TestRetailPrice_PartnerDiscountReachesCustomer(t *testing.T) {
 }
 
 // The floor must still hold — rebasing it must never sanction selling below
-// what we actually pay. This is the 2026-07 below-cost audit's guarantee.
+// what we actually pay.
 func TestRetailPrice_DiscountedFloorStillNeverBelowCost(t *testing.T) {
 	const list = 2.00 // true cost 1.80 at a 10% partner discount
 	// A markup far below cost is still clamped up to true cost, not to list.

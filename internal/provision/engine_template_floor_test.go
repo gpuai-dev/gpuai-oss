@@ -1,9 +1,9 @@
-// GPU-87: the engine-side half of the template min_vram_gb hard block.
+// The engine-side half of the template min_vram_gb hard block.
 //
-// The auto-select path has filtered by the template's VRAM floor since TMPL-04,
-// but an EXPLICIT gpu_type took the exact-match branch and sailed straight past
-// it — which is how sglang (floor 24) landed on 16 GB rtx_a4000s in prod and
-// died on boot. The handlers reject that combination synchronously; these tests
+// The auto-select path filters by the template's VRAM floor, but an EXPLICIT
+// gpu_type took the exact-match branch and sailed straight past it — which
+// would land sglang (floor 24) on a 16 GB rtx_a4000 and die on boot. The
+// handlers reject that combination synchronously; these tests
 // pin the engine backstop that catches any caller who skips the handler gate
 // (old CLI, internal caller), and the cross-layer matrix that makes handler and
 // engine structurally incapable of disagreeing.
@@ -30,7 +30,7 @@ func templateFloorReq(templateID string, gpuType provider.GPUType, floor int) Pr
 	}
 }
 
-// The exact prod shape: plenty of in-stock rtx_a4000 capacity, but the template
+// The exact shape: plenty of in-stock rtx_a4000 capacity, but the template
 // declares it cannot run there. The customer must get the actionable typed
 // error, never a candidate and never a generic "no provider".
 func TestSelectProviderCandidates_ExplicitTypeBelowTemplateFloor(t *testing.T) {
@@ -125,7 +125,7 @@ func TestSelectProviderCandidates_UnderFloorBeatsNoCapacity(t *testing.T) {
 }
 
 // TestTemplateFloorHandlerEngineAgreement is the cross-layer pin required by
-// GPU-87: the engine's verdict must equal TemplateVRAMShortfall's verdict for
+// The engine's verdict must equal TemplateVRAMShortfall's verdict for
 // EVERY GPU type in the canonical table at every interesting floor. Both
 // handlers call TemplateVRAMShortfall directly and assert its exact message, so
 // this equivalence is what makes handler and engine one source of truth rather

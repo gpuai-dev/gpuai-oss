@@ -30,7 +30,7 @@ func TestCustomerImageVMCapable(t *testing.T) {
 	// this test pins the composition, not a third roster.
 	// vultr is asserted DELIBERATELY: it is vm-class + certified-capable, so
 	// it joins customer-image VM placement — roster drift here must be a
-	// conscious choice, not a surprise (review 759).
+	// conscious choice, not a surprise.
 	for _, name := range []string{"vmco", "metalco", "cloudvmco", "vmimageco", "baremetalco", "startupvmco", "vultr"} {
 		if !CustomerImageVMCapable(name) {
 			t.Errorf("CustomerImageVMCapable(%q) = false, want true", name)
@@ -55,7 +55,7 @@ func TestArgvAndEnvB64(t *testing.T) {
 		t.Errorf("argv encoding = %q", b)
 	}
 	// Docker's clear-entrypoint idiom: a single empty element must stay
-	// distinguishable from an absent override (review 759).
+	// distinguishable from an absent override.
 	eb0, err := base64.StdEncoding.DecodeString(argvB64([]string{""}))
 	if err != nil {
 		t.Fatal(err)

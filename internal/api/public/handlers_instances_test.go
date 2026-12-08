@@ -338,7 +338,7 @@ func instanceTestDeps(opStore *stubOperationStore, instStore *stubInstanceStore,
 	if cat, err := tmplcatalog.LoadEmpty(); err == nil {
 		deps.TemplateCatalog = cat
 	}
-	// A configured apps host so the template-deploy happy path passes the HG-02
+	// A configured apps host so the template-deploy happy path passes the apps-host
 	// guard (service templates have a primary HTTP port and require APPS_HOST).
 	// Tests that exercise the missing-APPS_HOST 503 clear deps.Config themselves.
 	deps.Config = &config.Config{AppsHost: "apps.example.com"}
@@ -366,7 +366,7 @@ func TestHandleCreateInstance_RequiresAPIKey(t *testing.T) {
 }
 
 // instanceTestAvailCache seeds offerings into a per-test Redis key and returns
-// a Cache wired to it (issue #99 gpu_type validation). Redis-gated via
+// a Cache wired to it (gpu_type validation). Redis-gated via
 // REDIS_TEST_URL like the catalog tests; skips cleanly without Redis.
 func instanceTestAvailCache(t *testing.T, offerings []availability.AvailableOffering) *availability.Cache {
 	t.Helper()
@@ -403,9 +403,9 @@ func instanceValidationOfferings() []availability.AvailableOffering {
 	}
 }
 
-// TestHandleCreateInstance_RejectsUnknownGPUType — issue #99: an unknown
+// TestHandleCreateInstance_RejectsUnknownGPUType — an unknown
 // gpu_type is rejected synchronously with 422 (naming gpu_type) and NO
-// operation row is created, instead of a fake-success 202 that fails ~7s later.
+// operation row is created, instead of a fake-success 202 that fails later.
 func TestHandleCreateInstance_RejectsUnknownGPUType(t *testing.T) {
 	opStore := newStubOperationStore()
 	deps := instanceTestDeps(opStore, newStubInstanceStore(), &stubEngine{})
@@ -425,7 +425,7 @@ func TestHandleCreateInstance_RejectsUnknownGPUType(t *testing.T) {
 	}
 }
 
-// TestHandleCreateInstance_AcceptsKnownGPUType — issue #99 no-regression: a
+// TestHandleCreateInstance_AcceptsKnownGPUType — no-regression: a
 // gpu_type present in the availability cache passes synchronous validation and
 // proceeds to the async create (202). A sold-out-but-listed type behaves the
 // same — validation gates membership, not stock.
@@ -480,7 +480,7 @@ func TestHandleCreateInstance_ValidationError(t *testing.T) {
 }
 
 // TestHandleCreateInstance_TierReservedAccepted is the public-API
-// counterpart to plan 30-04's dashboard validator update: tier="reserved"
+// counterpart to the dashboard validator: tier="reserved"
 // must pass CreateInstanceRequest.Validate() and reach the engine. The
 // engine stub returns the canned ProvisionResponse so the request
 // completes 202 Accepted just like the on-demand happy path.
@@ -786,7 +786,7 @@ func TestHandleDeleteInstance_AsyncOperation(t *testing.T) {
 func TestHandleDeleteInstance_AlreadyGone(t *testing.T) {
 	deps := instanceTestDeps(newStubOperationStore(), newStubInstanceStore(), &stubEngine{})
 
-	// Instance doesn't exist — D-07 says 404 with code not_found.
+	// Instance doesn't exist — 404 with code not_found.
 	w := invokeInstance(t, deps, http.MethodDelete, "/v1/instances/gpu-missing", "org-A", "user-A", "ak-1", nil)
 	if w.Code != http.StatusNotFound {
 		t.Fatalf("status: got %d, want 404; body=%s", w.Code, w.Body.String())
@@ -939,7 +939,7 @@ func TestHandleListInstances_Empty(t *testing.T) {
 var _ = errors.Is
 
 // TestHandleListInstances_DefaultExcludesTerminated is the regression test
-// for the 2026-06-10 API review finding: GET /v1/instances returned every
+// for the default list view: GET /v1/instances must not return every
 // terminated instance back to day one. The default view is the live fleet;
 // history is opt-in via ?status=terminated or ?status=all.
 func TestHandleListInstances_DefaultExcludesTerminated(t *testing.T) {
@@ -1003,14 +1003,14 @@ func TestHandleListInstances_InvalidStatus400(t *testing.T) {
 }
 
 // TestHandleListInstances_PriceRoundedToCents: rows written before the
-// RetailPrice formula carry 3-decimal rates (1.188, 13.728); the wire shape
+// RetailPrice formula carry 3-decimal rates (1.305, 10.445); the wire shape
 // rounds to whole cents so customers see consistent precision.
 func TestHandleListInstances_PriceRoundedToCents(t *testing.T) {
 	instStore := newStubInstanceStore()
 	instStore.put(&db.Instance{
 		InstanceID: "gpu-legacy", OrgID: "org-A", UserID: "user-A",
 		GPUType: "a100_80gb", GPUCount: 1, Tier: "on_demand", Region: "ca-central",
-		Status: provision.StateRunning, PricePerHour: 1.188, CreatedAt: time.Now().UTC(),
+		Status: provision.StateRunning, PricePerHour: 1.306, CreatedAt: time.Now().UTC(),
 	})
 	deps := instanceTestDeps(newStubOperationStore(), instStore, &stubEngine{})
 
@@ -1022,19 +1022,19 @@ func TestHandleListInstances_PriceRoundedToCents(t *testing.T) {
 	if err := json.NewDecoder(w.Body).Decode(&page); err != nil {
 		t.Fatalf("decode: %v", err)
 	}
-	if len(page.Data) != 1 || page.Data[0].PricePerHour != 1.19 {
-		t.Errorf("price: got %+v, want price_per_hour 1.19", page.Data)
+	if len(page.Data) != 1 || page.Data[0].PricePerHour != 1.31 {
+		t.Errorf("price: got %+v, want price_per_hour 1.31", page.Data)
 	}
 }
 
 // ---------------------------------------------------------------------------
-// Phase 39 Plan 05 (SEC-05/SEC-09, D-04): member-scoped public terminate via
+// Member-scoped public terminate via
 // the shared authorization rule + actor-attributed instance.terminated audit
 // emit on the public surface.
 // ---------------------------------------------------------------------------
 
 // stubAuditStore captures CreateAuditEntry calls so tests can assert the
-// public-surface terminate audit emit (SEC-09) without a live Postgres.
+// public-surface terminate audit emit without a live Postgres.
 type stubAuditStore struct {
 	mu      sync.Mutex
 	entries []db.AuditEntry
@@ -1093,9 +1093,9 @@ func seedOwnedInstance(store *stubInstanceStore, instanceID, orgID, ownerUserID 
 	})
 }
 
-// TestHandleDeleteInstance_MemberScopingEnforce pins the SEC-05 rule in
+// TestHandleDeleteInstance_MemberScopingEnforce pins the member-scoping rule in
 // ENFORCE mode (AuthzEnforce=true): members terminate only instances they
-// created; admin+ terminates org-wide; cross-org stays 404 (D-07, never leak
+// created; admin+ terminates org-wide; cross-org stays 404 (never leak
 // existence).
 func TestHandleDeleteInstance_MemberScopingEnforce(t *testing.T) {
 	cases := []struct {
@@ -1151,7 +1151,7 @@ func TestHandleDeleteInstance_MemberScopingEnforce(t *testing.T) {
 				t.Fatalf("status: got %d, want %d; body=%s", w.Code, c.wantStatus, w.Body.String())
 			}
 			if c.wantStatus == http.StatusAccepted && w.Header().Get("Operation-Id") == "" {
-				t.Errorf("Operation-Id header not set on allowed terminate (D-08)")
+				t.Errorf("Operation-Id header not set on allowed terminate")
 			}
 			if c.wantCode != "" {
 				var p public.Problem
@@ -1164,7 +1164,7 @@ func TestHandleDeleteInstance_MemberScopingEnforce(t *testing.T) {
 	}
 }
 
-// TestHandleDeleteInstance_MemberScopingShadow pins SEC-07 observe-only
+// TestHandleDeleteInstance_MemberScopingShadow pins observe-only
 // semantics: with AuthzEnforce=false a member terminating another user's
 // instance is NOT blocked (202 proceeds) but a would_deny diff line is
 // emitted for the soak grep.
@@ -1205,7 +1205,7 @@ func TestHandleDeleteInstance_MemberScopingShadow(t *testing.T) {
 	}
 }
 
-// TestHandlePatchInstance_MemberScopingEnforce pins the D-04 rule for
+// TestHandlePatchInstance_MemberScopingEnforce pins the member-scoping rule for
 // ActionUpdate in ENFORCE mode on the public surface: members rename only
 // instances they created; admin+ renames org-wide; cross-org stays 404 —
 // keeping PATCH in lockstep with the dashboard handleUpdateInstance gate.
@@ -1262,7 +1262,7 @@ func TestHandlePatchInstance_MemberScopingEnforce(t *testing.T) {
 	}
 }
 
-// TestHandlePatchInstance_MemberScopingShadow pins SEC-07 observe-only
+// TestHandlePatchInstance_MemberScopingShadow pins observe-only
 // semantics for the PATCH gate: with AuthzEnforce=false a member renaming
 // another user's instance is NOT blocked (200 proceeds) but a would_deny
 // diff line is emitted for the soak grep.
@@ -1293,7 +1293,7 @@ func TestHandlePatchInstance_MemberScopingShadow(t *testing.T) {
 	}
 }
 
-// TestHandleDeleteInstance_AuditEmit pins SEC-09 on the public surface: every
+// TestHandleDeleteInstance_AuditEmit pins the audit emit on the public surface: every
 // ALLOWED terminate writes an instance.terminated audit entry with the API
 // key's user as actor (non-nil) and metadata source="user_api" — synchronous
 // in the handler, distinguishable from the dashboard emit (source="user") and
@@ -1351,10 +1351,10 @@ func TestHandleDeleteInstance_AuditEmit(t *testing.T) {
 	}
 }
 
-// TestLaunch_EnvironmentCapabilityGate (Phase 63, T-63-01) pins the
+// TestLaunch_EnvironmentCapabilityGate pins the
 // environment-selection capability contract on POST /v1/instances:
 //
-//   - environment=nil            → accepted (server default, D-63-04)
+//   - environment=nil            → accepted (server default)
 //   - unrecognized value         → 400 from Validate() (cheap format check)
 //   - "raw_vm" on a container-only offering  → 422 (provider cannot honor it)
 //   - "certified" on a non-certifiable offering → 422
@@ -1362,13 +1362,12 @@ func TestHandleDeleteInstance_AuditEmit(t *testing.T) {
 // The two capability subtests are catalog-dependent, so they seed an offering
 // into the availability cache (Redis-gated, like the gpu_type-validation tests)
 // and classify it via the AvailableOffering.DeploymentType / CertifiedImage
-// fields added in Task 01. RED until Wave 2 (Plan 05) wires the gate: today the
-// handler ignores EnvironmentSelection entirely, so a bad value is accepted
-// (202/known-gpu) instead of rejected.
+// fields. Without the gate a bad value would be accepted (202/known-gpu)
+// instead of rejected.
 func TestLaunch_EnvironmentCapabilityGate(t *testing.T) {
 	// nil environment → accepted (default). No AvailCache: gpu_type membership
 	// check is skipped, so the request reaches the engine and returns 202. This
-	// is a green guard against the gate rejecting the default path.
+	// is a guard against the gate rejecting the default path.
 	t.Run("nil_environment_accepted", func(t *testing.T) {
 		opStore := newStubOperationStore()
 		engine := &stubEngine{provisionResp: &provision.ProvisionResponse{InstanceID: "gpu-env-nil", Hostname: "gpu-env-nil.example.com"}}
@@ -1382,8 +1381,7 @@ func TestLaunch_EnvironmentCapabilityGate(t *testing.T) {
 	})
 
 	// Unrecognized environment value → 400 from Validate() (format check,
-	// independent of the catalog). RED: the field is currently ignored so the
-	// request is accepted (202).
+	// independent of the catalog).
 	t.Run("invalid_environment_value_400", func(t *testing.T) {
 		opStore := newStubOperationStore()
 		engine := &stubEngine{provisionResp: &provision.ProvisionResponse{InstanceID: "gpu-env-bad", Hostname: "gpu-env-bad.example.com"}}
@@ -1425,7 +1423,7 @@ func TestLaunch_EnvironmentCapabilityGate(t *testing.T) {
 	})
 
 	// "certified" on a non-certifiable offering → 422. The seeded offering
-	// is CertifiedImage=false (D-63-02: some providers cannot run the certified image).
+	// is CertifiedImage=false (some providers cannot run the certified image).
 	t.Run("certified_on_noncertifiable_422", func(t *testing.T) {
 		opStore := newStubOperationStore()
 		engine := &stubEngine{provisionResp: &provision.ProvisionResponse{InstanceID: "gpu-env-j", Hostname: "gpu-env-j.example.com"}}

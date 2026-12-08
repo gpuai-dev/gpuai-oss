@@ -33,8 +33,8 @@ import (
 // *db.Pool satisfies this in production (deps.DB is a *db.Pool, assigned to the
 // engineDB field in NewEngine); the package's tests inject a fakeEngineDB
 // (engine_seam_test.go) so failure modes that would otherwise need a live
-// Postgres — a failing CreateInstance (BLOCK-02), a synchronous billing-session
-// assertion (BLOCK-07), a scripted GetInstance for the timeout path (BLOCK-04) —
+// Postgres — a failing CreateInstance, a synchronous billing-session
+// assertion, a scripted GetInstance for the timeout path —
 // become unit-testable.
 //
 // This mirrors the proven tickerDB pattern (internal/billing/ticker.go:23): a
@@ -58,7 +58,7 @@ type engineDB interface {
 	// SetInstanceError flips a row to error and records the reason. updated
 	// reports whether the row actually changed (guarded against already-error
 	// / terminated rows) — it is the exactly-once gate for instance.failed
-	// webhook emission (GPU-45).
+	// webhook emission.
 	SetInstanceError(ctx context.Context, instanceID, reason string) (updated bool, err error)
 	// SetInstanceStatusReason records a customer-facing reason WITHOUT changing
 	// status — used by the spending-cap / balance stops, which terminate rows
@@ -71,11 +71,11 @@ type engineDB interface {
 	RebindInstanceUpstream(ctx context.Context, instanceID, upstreamProvider, upstreamID, region string, pricePerHour, upstreamPricePerHour float64, diskGB *int) (bool, error)
 	TerminateInstance(ctx context.Context, instanceID string) (bool, error)
 	ListRunningInstancesByOrg(ctx context.Context, orgID string) ([]db.Instance, error)
-	// ListStuckProvisions backs the durable reaper (AUDIT-05-001/002): instances
+	// ListStuckProvisions backs the durable reaper: instances
 	// in a pre-ready state (creating/provisioning/booting) older than the cutoff.
 	ListStuckProvisions(ctx context.Context, cutoff time.Time) ([]db.Instance, error)
 	// ListInstancesDueForAutoTerminate / ClaimInstanceAutoTerminate back the
-	// per-instance runtime bound (schema v92, GPU-60). The claim clears
+	// per-instance runtime bound (schema v92). The claim clears
 	// auto_terminate_at under the same due-predicate that selected the row, so
 	// it returns true to exactly one caller per armed deadline — the
 	// exactly-once gate for SweepAutoTerminate.
@@ -159,16 +159,16 @@ type ProvisionRequest struct {
 	MaxPricePerHour *float64 // optional price cap
 
 	// ViewedPricePerHour is the RETAIL, disk-inclusive $/hr the customer SAW on
-	// the card they clicked launch from (GPU-78). The catalog row is a quote,
+	// the card they clicked launch from. The catalog row is a quote,
 	// not a booking: between the card render and the launch-time re-quote the
 	// marketplace can reprice, and a PINNED launch carries no price of its own
-	// (price is deliberately not in the offering-id digest — GPU-55 owns that
-	// seed), so before this field the customer was simply billed the new number.
-	// Prod 2026-08-23: card $0.34, billed $0.41.
+	// (price is deliberately not in the offering-id digest), so without this
+	// field the launch would simply bill the new number: a re-quote at launch can
+	// come back above the price on the card.
 	//
 	// It is a 409 TRIGGER ONLY. It must NEVER be fed to billedRetail's
 	// approvedCap or costCeilingFor's approvedRetail. MaxPricePerHour doubles as
-	// the #640 CONSENT cap, so folding this into it would turn "I saw this
+	// the CONSENT cap, so folding this into it would turn "I saw this
 	// price" into "I consent to be charged up to this price" and let untrusted
 	// client input widen our authority to buy — the riskiest interaction in this
 	// change, pinned by TestProvision_ViewedPricePin. The only thing it can do
@@ -180,7 +180,7 @@ type ProvisionRequest struct {
 	// Tolerance is one cent: see viewedPriceExceeded.
 	ViewedPricePerHour *float64
 
-	// Deployable-template fields (Phase 31, TMPL-06/07/11). All zero/empty for
+	// Deployable-template fields. All zero/empty for
 	// a raw instance — that path is byte-for-byte unchanged. Populated by the
 	// public deploy entrypoint (handleCreateInstance) from the resolved
 	// catalog.TemplateSpec after the env-override allowlist check.
@@ -199,7 +199,7 @@ type ProvisionRequest struct {
 	AppPort         int // primary HTTP port (0 = raw, SSH-only)
 	AppReadyTimeout int // spec.ReadyTimeoutSecond; 0 => engine default (300)
 
-	// Custom-image fields (custom-images Phase 1). CustomerImage marks Image
+	// Custom-image fields. CustomerImage marks Image
 	// as a CUSTOMER-supplied reference — already normalized, digest-pinned and
 	// pre-flight-verified by the create handler (internal/imageref +
 	// internal/registrycheck) — rather than a server-controlled template
@@ -226,7 +226,7 @@ type ProvisionRequest struct {
 	// script later execs — the provider applies the CONFIG entrypoint at
 	// container start, so an API-level override cannot defuse it.
 	ImageConfigEntrypoint []string
-	// RegistryAuth (Phase 2) is the decrypted private-registry login for a
+	// RegistryAuth is the decrypted private-registry login for a
 	// customer-image pull. Threaded verbatim to provider.ProvisionRequest
 	// (which excludes it from serialization); nil for public images.
 	RegistryAuth *provider.RegistryAuth
@@ -257,13 +257,13 @@ type ProvisionRequest struct {
 	RequestedDiskGB *int
 
 	// MinVRAMGB is the template's per-GPU VRAM floor (catalog MinVRAMGB,
-	// possibly raised by the GPU-40 model-size guard). It is enforced on BOTH
+	// possibly raised by the model-size guard). It is enforced on BOTH
 	// template paths:
 	//
-	//   - auto-select (gpu_type omitted, autoSelectsGPU): TMPL-04 eligibility —
+	//   - auto-select (gpu_type omitted, autoSelectsGPU): eligibility —
 	//     SelectProviderCandidates keeps offerings whose normalized VRAM is
 	//     >= MinVRAMGB and the cheapest survivor is chosen;
-	//   - explicit gpu_type (GPU-87): a type-level pre-check via
+	//   - explicit gpu_type: a type-level pre-check via
 	//     TemplateVRAMShortfall against the type's canonical/normalized VRAM,
 	//     which fails the request outright rather than filtering offerings.
 	//
@@ -277,11 +277,11 @@ type ProvisionRequest struct {
 	// here against catalog offerings, because it cannot be: an offering is an
 	// aggregate over a price/region group, while the actual HOST — and so the
 	// driver — is chosen inside the adapter at accept time. So it travels to
-	// the adapter as a placement predicate instead (GPU-112). Zero on the raw
+	// the adapter as a placement predicate instead. Zero on the raw
 	// (no-template) path.
 	MinCUDA float64
 
-	// SelectedOfferingID pins placement to one exact offering (D-63-08). "" =>
+	// SelectedOfferingID pins placement to one exact offering. "" =>
 	// legacy price-sorted placement (byte-for-byte unchanged). When non-empty,
 	// SelectProviderCandidates must return ONLY the offering whose deterministic
 	// ID equals this value; if that offering is no longer available it must
@@ -306,22 +306,22 @@ type ProvisionRequest struct {
 	// upstream-terminal failover rescue (progressStatus) so the re-match can
 	// never land back on the provider whose scheduler just killed the launch:
 	// that provider's catalog may still be advertising the phantom capacity
-	// that caused the failure (live 2026-09: a VM supplier's stock endpoint reported
-	// stock its scheduler could not place, so every create died in ERROR), and
+	// that caused the failure (a supplier's stock endpoint can report stock its
+	// scheduler cannot place, so every create dies in ERROR), and
 	// cheapest-first selection would re-pick it immediately.
 	ExcludeProviders []string
 
-	// Environment is the SERVER-VALIDATED environment class (Phase 63, D-63-04):
+	// Environment is the SERVER-VALIDATED environment class:
 	// "certified" (GPU.ai Certified Image), "raw_vm" (explicit root VM), or
 	// "provider_template" (provider's own fixed template). "certified" may carry
-	// a framework sub-choice as "certified:<framework>" (D-64-01, e.g.
+	// a framework sub-choice as "certified:<framework>" (e.g.
 	// "certified:pytorch") — the engine resolves the framework family's pinned
 	// image from the manifest exactly like the base. "" => legacy path,
 	// byte-for-byte unchanged (no env-field population). The public handler sets
 	// this only AFTER re-validating the client's hint against the placed
 	// provider's capability (SupportsRawVM / CertifiedImageCapable); the engine
 	// re-derives the concrete BootstrapData/adapter fields from the
-	// server-controlled manifest here (V5 — never customer input).
+	// server-controlled manifest here (never customer input).
 	Environment string
 
 	// FleetProbe marks a fleet-probe launch (internal/fleetprobe): the
@@ -330,7 +330,7 @@ type ProvisionRequest struct {
 	// Never set from a customer request.
 	FleetProbe bool
 
-	// AutoTerminateHours bounds THIS instance's runtime (GPU-60): the platform
+	// AutoTerminateHours bounds THIS instance's runtime: the platform
 	// terminates it that many hours after it becomes running, through the same
 	// path a user terminate takes. nil (every launch that omits the field, and
 	// every pre-feature caller) means no bound — byte-for-byte the previous
@@ -350,7 +350,7 @@ type ProvisionRequest struct {
 // a vhost-proxied surface: a template app (req.AppPort != 0), a web console
 // (v76), or both — the two share one per-instance credential. They carry the
 // credential up to the create-FSM (runCreateInstance), which surfaces it on
-// the operation RESULT (D6; since v74 the credential also persists on the
+// the operation RESULT (since v74 the credential also persists on the
 // instance row for org-scoped re-reads). AppURL is template-deploys-only;
 // TerminalURL is set whenever the web console was provisioned.
 type ProvisionResponse struct {
@@ -366,8 +366,8 @@ type ProvisionResponse struct {
 
 	AppURL           string // https://<id>.<appsHost> (template deploys only)
 	TerminalURL      string // https://<id>-term.<appsHost> (web console, v76)
-	AppBasicAuthUser string // D6: per-instance generated; surfaced via the operation result
-	AppBasicAuthPass string // D6: SECRET — never logged
+	AppBasicAuthUser string // per-instance generated; surfaced via the operation result
+	AppBasicAuthPass string // SECRET — never logged
 }
 
 // EngineDeps holds the dependencies for the provisioning engine.
@@ -448,20 +448,20 @@ type Engine struct {
 	// sshReady gates the direct-connect running flip; see EngineDeps.SSHReady.
 	sshReady       func(ctx context.Context, ip string, port int) bool
 	onStatusChange func(instanceID, status string)
-	// eventSink receives customer-facing instance lifecycle webhook events
-	// (GPU-45). Injected post-construction via SetInstanceEventSink (same
+	// eventSink receives customer-facing instance lifecycle webhook events.
+	// Injected post-construction via SetInstanceEventSink (same
 	// pattern as SetOnStatusChange, and for the same reason: the concrete
 	// publisher lives in internal/api/public, which imports this package).
 	// Nil means no webhook publishing — every emission site is nil-guarded.
 	eventSink InstanceEventSink
 	// pollStore is the DB seam for the poll-loop booting->running transition
-	// (Plan 31-08, TMPL-10 two-writer race). nil in production -> the loop
+	// (two-writer race). nil in production -> the loop
 	// uses the concrete *db.Pool above; the race unit test injects a spy.
 	pollStore progressStatusStore
 	// provisionTimeout caps how long progressStatus polls a booting instance
 	// before declaring a provisioning timeout. NewEngine defaults it to
 	// 10*time.Minute (byte-identical to the prior hardcoded literal); the
-	// BLOCK-04 timeout test sets it to a few milliseconds directly on the
+	// timeout test sets it to a few milliseconds directly on the
 	// struct (same override pattern as `reservation`), so the timeout path is
 	// asserted without a 10-minute test. Zero production behavior change.
 	provisionTimeout time.Duration
@@ -508,18 +508,17 @@ type Engine struct {
 	// placement remembers offerings that keep failing to place (see
 	// availability.PlacementMemory). nil (every test engine) remembers nothing.
 	placement *availability.PlacementMemory
-	// flags is the runtime feature-flag store (Plan 48-02). When non-nil the
-	// provider-disable check resolves DB-over-env (a panel flip takes effect
+	// flags is the runtime feature-flag store. When non-nil the
+	// provider-disable check resolves DB-over-env (an operator flip takes effect
 	// without a redeploy); nil falls back to e.config.IsProviderDisabled, so
-	// existing tests and partial wiring behave byte-identically. *admin.Store
-	// satisfies flagsChecker; injected via SetFlags to avoid an import cycle.
+	// existing tests and partial wiring behave byte-identically. Injected via
+	// SetFlags to avoid an import cycle.
 	flags flagsChecker
-	// manifest is the pinned-base-environment source (Phase 63): per-GPU driver
+	// manifest is the pinned-base-environment source: per-GPU driver
 	// floors / CUDA minimums / digest-pinned certified image refs. Injected via
 	// SetManifest post-construction (same pattern as SetFlags) because the manifest
 	// and the engine are loaded/built in different places (manifest.LoadEmbedded in
-	// serve.go, engine in deps.go). Reachability seam only in Wave 0 — no
-	// provisioning path reads it yet — so nil is production-safe.
+	// serve.go, engine in deps.go). nil is production-safe.
 	manifest *manifest.Manifest
 	// assetStore presigns bootstrap-asset GET URLs (frpc tarball mirror).
 	// nil => no mirror URL is rendered (GitHub-only download). See
@@ -527,18 +526,17 @@ type Engine struct {
 	assetStore assetPresigner
 }
 
-// flagsChecker is the narrow runtime-config surface the engine needs. *admin.Store
-// satisfies it. Kept a private interface (injected via SetFlags) so the engine
-// does not import internal/admin at the type level — internal/admin already
-// imports internal/db/config but NOT internal/provision, and this seam keeps the
-// dependency direction one-way and the engine unit-testable with a fake.
+// flagsChecker is the narrow runtime-config surface the engine needs. Kept a
+// private interface (injected via SetFlags) so the engine does not import the
+// store that implements it: this seam keeps the dependency direction one-way and
+// the engine unit-testable with a fake.
 //
-// Every value here is admin-dashboard-mutable and MUST be resolved through this
-// seam, never through e.config directly: the config layer only sees the env, so
-// an env-only read makes the admin panel's value and the engine's value diverge
-// silently. MarkupPctFor is on this interface because it used to be exactly that
-// bug — the catalog re-priced off a panel edit within ~30s while the BILL kept
-// using the env markup forever.
+// Every value here is operator-mutable at runtime and MUST be resolved through
+// this seam, never through e.config directly: the config layer only sees the
+// env, so an env-only read makes the operator's value and the engine's value
+// diverge silently. MarkupPctFor is on this interface because an env-only read
+// would let the catalog re-price off an operator edit while the BILL kept using
+// the env markup forever.
 type flagsChecker interface {
 	IsProviderDisabled(ctx context.Context, name string) bool
 	MarkupPctFor(ctx context.Context, name string) float64
@@ -557,7 +555,7 @@ func (e *Engine) pollBackend() progressStatusStore {
 
 // newEngineForTest builds a minimal *Engine whose poll-loop transition
 // (progressStatusStep) reads/writes through the supplied seam. Used by the
-// two-writer-race unit test (TMPL-10); production wiring goes through NewEngine.
+// two-writer-race unit test; production wiring goes through NewEngine.
 func newEngineForTest(store progressStatusStore) *Engine {
 	return &Engine{
 		pollStore: store,
@@ -608,7 +606,7 @@ func (e *Engine) SetOnStatusChange(fn func(instanceID, status string)) {
 	e.onStatusChange = fn
 }
 
-// InstanceEventSink receives instance lifecycle webhook events (GPU-45). The
+// InstanceEventSink receives instance lifecycle webhook events. The
 // concrete implementation (public.InstanceEventPublisher) fans each event out
 // to the owning org's registered webhook endpoints; this narrow seam exists
 // because internal/api/public imports this package, so the engine cannot
@@ -631,7 +629,7 @@ type InstanceEventSink interface {
 	InstanceFailed(ctx context.Context, inst *db.Instance, reason string)
 }
 
-// SetInstanceEventSink injects the instance webhook event sink (GPU-45).
+// SetInstanceEventSink injects the instance webhook event sink.
 // Post-construction wiring, same pattern as SetOnStatusChange. Nil disables
 // webhook publishing.
 func (e *Engine) SetInstanceEventSink(sink InstanceEventSink) {
@@ -660,10 +658,10 @@ func (e *Engine) emitInstanceFailed(ctx context.Context, inst *db.Instance, reas
 	}
 }
 
-// SetFlags injects the runtime feature-flag store (Plan 48-02). Post-construction
+// SetFlags injects the runtime feature-flag store. Post-construction
 // wiring (same pattern as SetOnStatusChange) because the flags Store and the
 // engine are both built in main.go. nil leaves the engine on env-only
-// provider-disable resolution. *admin.Store satisfies flagsChecker.
+// provider-disable resolution.
 func (e *Engine) SetFlags(f flagsChecker) {
 	e.flags = f
 }
@@ -758,19 +756,18 @@ func (e *Engine) pinVanished(req ProvisionRequest, trace *selectionTrace) bool {
 	return !trace.breakerSkipped[availability.LaunchKey(l.Provider, string(l.GPUType), l.GPUCount)]
 }
 
-// SetManifest injects the pinned-base-environment manifest (Phase 63): per-GPU
+// SetManifest injects the pinned-base-environment manifest: per-GPU
 // driver floors / CUDA minimums / digest-pinned certified image refs. Post-
 // construction wiring (same pattern as SetFlags / SetProvisionCounter) because
 // the manifest is loaded in serve.go (manifest.LoadEmbedded, fail-fast at boot)
-// while the engine is built earlier in deps.go. Reachability seam only in Wave 0
-// — no provisioning path reads it yet — so a nil manifest is production-safe.
+// while the engine is built earlier in deps.go. A nil manifest is production-safe.
 func (e *Engine) SetManifest(m *manifest.Manifest) {
 	e.manifest = m
 }
 
 // providerDisabled reports whether the named provider is disabled, resolving
-// DB-over-env when the flags store is wired (a panel flip takes effect at
-// runtime, D-08) and falling back to the env config otherwise. nil-safe.
+// DB-over-env when the flags store is wired (an operator flip takes effect at
+// runtime) and falling back to the env config otherwise. nil-safe.
 func (e *Engine) providerDisabled(ctx context.Context, name string) bool {
 	if e.flags != nil {
 		return e.flags.IsProviderDisabled(ctx, name)
@@ -779,15 +776,15 @@ func (e *Engine) providerDisabled(ctx context.Context, name string) bool {
 }
 
 // markupFor and costDiscountFor resolve a provider's TWO pricing knobs the same
-// way every other reader does: the provider_markup_overrides DB row (admin
-// Suppliers panel) wins over the PRICING_MARKUP_PCT_<NAME> /
+// way every other reader does: the provider_markup_overrides DB row (set by
+// an operator) wins over the PRICING_MARKUP_PCT_<NAME> /
 // PROVIDER_COST_DISCOUNT_PCT_<NAME> env values. They mirror providerDisabled —
 // the Store folds the env fallback in itself, so the nil-flags path (unit tests,
 // engines built without SetFlags) is the env-only resolution.
 //
 // The engine reads both through here and NOWHERE else. Reading e.config
-// directly is the divergence bug: it makes the rate BILLED ignore a value the
-// admin panel already applied to the catalog.
+// directly is the divergence bug: it makes the rate BILLED ignore a value an
+// operator already applied to the catalog.
 //
 // Within one launch each resolves a provider AT MOST ONCE and reuses the value —
 // see pricingSnapshot for why that is load-bearing rather than an optimization.
@@ -859,7 +856,7 @@ func (e *Engine) resolveKnob(ctx context.Context, name string, k knob) float64 {
 // so the list-basis ceiling is retail grossed back up by the discount. At d = 0
 // this is exactly retail, which is every marketplace supplier today — so this
 // is a no-op on current config and a correctness fix the moment a partner
-// discount is set on one. That is now a single click in the Suppliers panel,
+// discount is set on one. That is a single operator setting,
 // and getting it wrong fails EVERY launch on that supplier as "no capacity".
 func (e *Engine) listBasisCeiling(ctx context.Context, retail float64, providerName string) float64 {
 	d := e.costDiscountFor(ctx, providerName)
@@ -887,24 +884,24 @@ type pricingSnapshotKey struct{}
 // This exists to keep a price CEILING and the price BILLED provably equal.
 // Provision checks req.MaxPricePerHour against retailWithDisk early (before
 // upstream placement) and computes the persisted BillingSession.PricePerHour
-// from retailWithDisk again ~40s later, after the provider call returns. There
+// from retailWithDisk again later, after the provider call returns. There
 // is no cap re-check in between, and by then the instance exists upstream — so a
 // late disagreement cannot be resolved by failing the request.
 //
-// Before these moved onto admin.Store both calls read the same immutable env
+// Before these moved onto the runtime store both calls read the same immutable env
 // map, so they could not disagree. The Store makes them two reads of a 30s-TTL
 // cache that the availability poller refreshes underneath the request, and that
-// fails OPEN on a transient DB error. Either an operator's panel edit mid-launch
+// fails OPEN on a transient DB error. Either an operator's edit mid-launch
 // or a single failed read between the two calls would bill the customer above
 // the cap they approved — the exact invariant retailWithDisk's own comment
 // promises.
 //
 // BOTH knobs must be frozen, not just the markup. Since v85 retail is DERIVED
 // from the discount, and the discount's fail-open is the more dangerous of the
-// two: markup falls back to a global env default, but a discount set only in the
-// panel has no env value to fall back to, so a failed read resolves it to 0 and
+// two: markup falls back to a global env default, but a discount set only at
+// runtime has no env value to fall back to, so a failed read resolves it to 0 and
 // re-prices the launch at full LIST. A launch quoted at 0.9 x list would bill at
-// list — an 11% overcharge above an approved cap.
+// list, above an approved cap.
 //
 // Freezing at first resolve restores the old guarantee without a late abort:
 // every retailWithDisk in a launch (fast-fail cap, per-fallback guard, candidate
@@ -958,27 +955,27 @@ func pricingSnapshotFrom(ctx context.Context) *pricingSnapshot {
 var ErrNoProvider = errors.New("no suitable provider available")
 
 // ErrOfferingUnavailable is returned when a pinned launch (req.SelectedOfferingID)
-// names an exact offering that is no longer available at launch time (D-63-08). It
+// names an exact offering that is no longer available at launch time. It
 // is intentionally distinct from ErrNoProvider so the caller can surface an
 // honest "pick another offering" message and NEVER silently substitute a cheaper
 // live offering. The message carries no provider name, upstream body, or image
-// digest (T-63-04 defense-by-omission).
+// digest (defense-by-omission).
 var ErrOfferingUnavailable = errors.New("selected machine is no longer available — pick another offering")
 
 // ErrCertifiedUnavailable is returned when a certified-environment launch lands
 // on a GPU that has no server-controlled manifest entry (no pinned image ref for
-// it). We NEVER launch a "certified" instance without a digest-pinned image (V5),
+// it). We NEVER launch a "certified" instance without a digest-pinned image,
 // so this is an explicit, honest error rather than a silent unpinned launch. The
-// message names no provider, upstream body, or image digest (T-63-04).
+// message names no provider, upstream body, or image digest.
 var ErrCertifiedUnavailable = errors.New("selected GPU has no certified environment available — pick another offering")
 
 // ErrFrameworkUnavailable is returned when a certified:<framework> launch names
 // a framework the server-controlled manifest cannot resolve for the placed GPU
 // — unknown id, no family for the GPU's CUDA generation, or a still-unpublished
-// (placeholder) image (D-64-01). Like ErrCertifiedUnavailable we refuse rather
+// (placeholder) image. Like ErrCertifiedUnavailable we refuse rather
 // than silently fall back to the bare certified image: the user asked for a
 // specific environment and must get exactly it or an honest error. The message
-// names no provider, upstream body, or image digest (T-63-04).
+// names no provider, upstream body, or image digest.
 var ErrFrameworkUnavailable = errors.New("selected framework environment is not available for this GPU — pick another framework or the certified base image")
 
 // ErrOSUnavailable is returned when a raw_vm:<os> launch names an OS the
@@ -987,7 +984,7 @@ var ErrFrameworkUnavailable = errors.New("selected framework environment is not 
 // for it. Like ErrFrameworkUnavailable we refuse rather than silently boot the
 // provider's default OS: the user asked for a specific OS and must get exactly
 // it or an honest error. The message names no provider or native image slug
-// (T-63-04 defense by omission).
+// (defense by omission).
 var ErrOSUnavailable = errors.New("selected operating system is not available for this machine — pick another OS or the provider default")
 
 // ErrDiskUnavailable is returned when a launch explicitly requested disk_gb but
@@ -997,7 +994,7 @@ var ErrOSUnavailable = errors.New("selected operating system is not available fo
 // quoted for it, and must get exactly it or an honest error — a silent 40 GB
 // where 200 was requested is precisely the failure this feature exists to end.
 //
-// The message names no provider (T-63-04 defense by omission) and points at the
+// The message names no provider (defense by omission) and points at the
 // action that actually resolves it, since disk configurability is a property of
 // the capacity rather than of the account.
 var ErrDiskUnavailable = errors.New("the selected machine cannot be configured with a custom disk size — pick another machine or launch with the default disk")
@@ -1012,11 +1009,11 @@ var ErrDiskUnavailable = errors.New("the selected machine cannot be configured w
 // the property the customer can actually change. Clearing `entrypoint` in
 // the REQUEST does not help (the container runtime applies the image
 // config's entrypoint regardless), so the message doesn't suggest it. Names
-// no provider (T-63-04 defense by omission).
+// no provider (defense by omission).
 var ErrImageEntrypointUnavailable = errors.New("this capacity cannot run images that define their own ENTRYPOINT — launch without pinning, pick different capacity, or use an image whose ENTRYPOINT is not set")
 
 // ErrCustomImageSpotUnsupported is returned when a CUSTOMER-image launch asks
-// for the spot tier (GPU-92). A spot instance can be reclaimed by the upstream
+// for the spot tier. A spot instance can be reclaimed by the upstream
 // at any time, and the preemption re-route (RerouteSpot) rebuilds the
 // replacement from the persisted instance row — which carries the image ref
 // but NOT the customer env, entrypoint/cmd, ports, or the private-registry
@@ -1031,7 +1028,7 @@ var ErrCustomImageSpotUnsupported = errors.New("custom images cannot be launched
 // custom-image launch (instances.image set) or a template deploy
 // (instances.template_id set). Rerouting such an instance from GPU type/count
 // alone would swap the customer's environment for the default image without
-// telling them (GPU-92); failing loudly leaves the instance in the failed
+// telling them; failing loudly leaves the instance in the failed
 // state the watcher already recorded, with billing closed.
 var ErrSpotRerouteCustomEnvironment = errors.New("spot re-route refused: the reclaimed instance's custom environment cannot be reconstructed for a replacement")
 
@@ -1040,16 +1037,16 @@ var ErrSpotRerouteCustomEnvironment = errors.New("spot re-route refused: the rec
 // (Offering.StorageGB, when the adapter reports one). It is deliberately
 // distinct from both ErrDiskUnavailable (this capacity CAN configure disk —
 // just not that much of it) and ErrOfferingUnavailable (the machine is right
-// there; retrying the same pin can only fail the same way). Born from the
-// 2026-08-11 prod battery, where a pinned marketplace launch with --disk 150 was
-// accepted, billed at 150, and silently clamped to the host's 134GB — the
+// there; retrying the same pin can only fail the same way). Without it a pinned
+// marketplace launch asking for more disk than the host has would be accepted,
+// billed at the requested size, and silently clamped to the host's capacity — the
 // exact silent-substitution the --disk contract promises to refuse. The
-// message names no provider (T-63-04 defense by omission).
+// message names no provider (defense by omission).
 var ErrDiskExceedsOffering = errors.New("requested disk_gb exceeds the storage this machine can deliver — lower disk_gb or pick another machine")
 
 // ParseEnvironmentSelection splits a wire `environment` value into its class
 // and optional sub-choice: the certified framework ("certified:pytorch" →
-// ("certified", "pytorch"), D-64-01) or the raw-VM OS id ("raw_vm:ubuntu-24.04"
+// ("certified", "pytorch")) or the raw-VM OS id ("raw_vm:ubuntu-24.04"
 // → ("raw_vm", "ubuntu-24.04"), the launch OS picker). Values without a colon
 // pass through as (value, ""). The sub token's MEANING depends on the class —
 // callers must switch on class before treating it as a framework or an os id.
@@ -1075,7 +1072,7 @@ func ParseFrameworkVersion(sub string) (framework, version string) {
 }
 
 // envResolution carries the SERVER-DERIVED Docker-normalization environment
-// attributes for a placed launch (Phase 63, D-63-04/D-63-08). It is computed by
+// attributes for a placed launch. It is computed by
 // resolveEnvironment from the placed provider's capability + the server-controlled
 // manifest — the client's req.Environment is only a validated hint; the engine
 // re-derives every field itself and NEVER trusts customer input for image refs.
@@ -1097,7 +1094,7 @@ type envResolution struct {
 
 // resolveEnvironment maps the server-validated environment class (req.Environment)
 // + the PLACED provider's capability + the server-controlled manifest into the
-// concrete env fields (D-63-04 defaults). req.Environment == "" keeps the legacy
+// concrete env fields (defaults). req.Environment == "" keeps the legacy
 // path byte-for-byte (empty resolution). A certified request for a GPU with no
 // manifest entry is an explicit error — we never launch certified unpinned.
 func (e *Engine) resolveEnvironment(req ProvisionRequest, providerName, gpuType string) (envResolution, error) {
@@ -1106,7 +1103,7 @@ func (e *Engine) resolveEnvironment(req ProvisionRequest, providerName, gpuType 
 		return res, nil // legacy path — no env fields, unchanged behavior
 	}
 
-	// A sub-choice rides two classes: "certified:<framework>" (D-64-01) and
+	// A sub-choice rides two classes: "certified:<framework>" and
 	// "raw_vm:<os>" (the launch OS picker). Parse it off before classifying; a
 	// sub token on any other class should have been rejected by the handlers'
 	// format gates, so refuse conservatively here (never launch it unclassified).
@@ -1164,7 +1161,7 @@ func (e *Engine) resolveEnvironment(req ProvisionRequest, providerName, gpuType 
 		if !ok {
 			return res, ErrCertifiedUnavailable
 		}
-		// D-64-01: a framework sub-choice swaps the pinned image for the
+		// A framework sub-choice swaps the pinned image for the
 		// framework family's ref matching this GPU's CUDA generation — same
 		// server-controlled manifest, same digest-pin guarantee. Unknown or
 		// still-unpublished (placeholder) frameworks refuse explicitly; every
@@ -1342,7 +1339,7 @@ func (e *PriceExceededError) Error() string {
 func (e *PriceExceededError) Is(target error) bool { return target == ErrPriceExceeded }
 
 // viewedPriceCentSlack is how far a launch-time retail may sit above the card
-// price the customer saw before we refuse the launch (GPU-78).
+// price the customer saw before we refuse the launch.
 //
 // The divergence it absorbs is structural, not sloppiness: the launch modal
 // folds a raw sub-cent disk uplift into the price it renders while the backend
@@ -1369,14 +1366,14 @@ var ErrSSHKeysNotFound = errors.New("ssh keys not found")
 
 // ErrSSHKeyOrgMismatch is returned when at least one SSH key referenced by
 // ProvisionRequest.SSHKeyIDs belongs to an org other than req.OrgID. This is
-// the defense-in-depth gate from 30-DESIGN §5.3.1 — API-key auth already
+// a defense-in-depth gate — API-key auth already
 // scopes the request to one org, but a user-in-multiple-orgs could
 // still hand the engine an ssh_key_id from the wrong org context. The
 // assertion blocks that pathway BEFORE we embed any public key into a
 // cloud-init / FRP-routed tunnel. Applies to ALL tiers (on_demand, spot,
 // reserved) — wrong-org keys are a security gap everywhere; the
 // requirement is registered against the reserved feature only because
-// that is where the cross-org concern is most concrete (RES-18).
+// that is where the cross-org concern is most concrete.
 var ErrSSHKeyOrgMismatch = errors.New("ssh key does not belong to the requesting organization")
 
 // ErrSSHKeyForbidden is returned when a non-admin (org member) passes an
@@ -1497,12 +1494,11 @@ func (e *Engine) retailWithDisk(ctx context.Context, wholesalePerHour float64, p
 // Clamped at the cap, so a launch can never bill above what was approved
 // however far upstream moved between the confirm and the accept.
 //
-// And in the other direction (GPU-78): the customer is never billed above the
+// And in the other direction: the customer is never billed above the
 // retail derived from what we ACTUALLY paid. A cheaper-than-quoted accept
-// lowers the bill. Under a 0%-passthrough policy the old behavior — keep the
-// quoted rate and let the margin show up in the panel — was not a courtesy but
-// a hidden markup: prod 2026-08-23 billed $0.41/hr on an ask that cost $0.337,
-// a ~22% spread on a page that promises none. The quote is our worst case for
+// lowers the bill. Under a pass-through pricing policy, keeping the quoted
+// rate and retaining the difference would not be a courtesy but a hidden
+// markup on a page that promises none. The quote is our worst case for
 // the customer, not our floor. Note the asymmetry with the drift allowance
 // above, and it is deliberate: drift UP inside the allowance we eat, drift DOWN
 // we pass on. Both rules move the bill the same way, toward the customer.
@@ -1541,8 +1537,7 @@ func (e *Engine) billedRetail(ctx context.Context, quotedWholesale, actualCost f
 // engine level, but a per-machine marketplace adapter re-searches at accept
 // time, so what we actually buy can cost more than what we sold. Without a
 // ceiling that difference is silent margin loss with nothing in the path to
-// object to it — live on prod 2026-08-13, a 3090 quoted at $0.16 bought a
-// $0.3348 ask (+109%).
+// object to it: an accept-time re-search can buy an ask far above the quote.
 //
 // Two inputs raise it above bare wholesale:
 //
@@ -1591,9 +1586,9 @@ func (e *Engine) costCeilingFor(ctx context.Context, wholesalePerHour float64, p
 // retail rate we quoted; inverting by exact division would then hand back less
 // than that cost and refuse the very price the customer was just asked to
 // confirm — an infinite 409 loop, with the customer unable to accept at any
-// price. (Prod is insulated today only because markup=0/floor=0 makes the
-// ceil-rounding floor branch dominate; a per-provider markup would ship the
-// loop, and a per-supplier markup was under consideration when this shipped.) The
+// price. (A markup=0/floor=0 config is insulated only because the
+// ceil-rounding floor branch dominates; a per-provider markup would ship the
+// loop.) The
 // slack is bounded by half a cent of wholesale, and cannot become an unbilled
 // loss: the accept path clamps billed retail at the approved cap.
 //
@@ -1603,14 +1598,14 @@ func (e *Engine) costCeilingFor(ctx context.Context, wholesalePerHour float64, p
 // grossed back up through listBasisCeiling before returning. At discount 0
 // (every marketplace supplier today) the gross-up is exactly identity; with a
 // discount set, skipping it would refuse hosts the approved retail genuinely
-// funds — the same latent failure #641 closed on the walk's own ceiling, and
-// one click in the Suppliers panel away from firing.
+// funds — the same latent failure the walk's own ceiling guards against, and
+// one operator setting away from firing.
 //
 // Returns 0 when the retail rate cannot fund any GPU cost at all (which the
 // adapter reads as "no ceiling" — the caller only uses this value when it
 // RAISES the ceiling, so 0 can never widen one).
 func (e *Engine) wholesaleFundedBy(ctx context.Context, retailPerHour float64, providerName string, diskGB int) float64 {
-	// Resolve markup through the SAME path retailWithDisk uses (admin store,
+	// Resolve markup through the SAME path retailWithDisk uses (runtime store,
 	// then env) — inverting through a different markup than the one that
 	// produced the retail rate is how the round-trip stops closing.
 	markup := e.markupFor(ctx, providerName)
@@ -1623,7 +1618,7 @@ func (e *Engine) wholesaleFundedBy(ctx context.Context, retailPerHour float64, p
 	// means a $0.90 retail genuinely funds a $1.00 cost. The old `markup < 0 →
 	// 0` clamp would under-fund the ceiling and 409 the very price the customer
 	// just confirmed. At or below −100% no retail funds any cost: treat as
-	// unfundable rather than divide by zero/negative (the admin handler and the
+	// unfundable rather than divide by zero/negative (the operator API and the
 	// v101 CHECK both reject ≤ −100, so this is defense in depth).
 	if markup <= -100 {
 		return 0
@@ -1647,7 +1642,7 @@ type provisionWalkParams struct {
 	instanceID      string
 	maxPricePerHour *float64
 	// viewedPricePerHour is ProvisionRequest.ViewedPricePerHour — the card price
-	// the customer saw (GPU-78). Enforced per attempt so a ghosted cheapest
+	// the customer saw. Enforced per attempt so a ghosted cheapest
 	// candidate cannot fall through onto a pricier one at a price the customer
 	// never laid eyes on. nil on the rescue walk (see attemptBootRescue).
 	viewedPricePerHour *float64
@@ -1839,7 +1834,7 @@ func (e *Engine) walkProvisionCandidates(ctx context.Context, provReq *provider.
 					fmt.Sprintf("retail %.4f over cap %.4f", retail, *p.maxPricePerHour), attemptStart))
 				break
 			}
-			// The same stop against the card price the customer saw (GPU-78).
+			// The same stop against the card price the customer saw.
 			// The pre-flight only vetted candidates[0]; without this a fallback
 			// attempt is exactly the silent upcharge the pre-flight refuses, one
 			// candidate later.
@@ -1860,7 +1855,7 @@ func (e *Engine) walkProvisionCandidates(ctx context.Context, provReq *provider.
 		// unaffected — for them this is the same launch it was before.
 		provReq.MaxCostPerHour = e.costCeilingFor(ctx, c.Offering.PricePerHour, prov.Name(), p.effectiveDisk, p.maxPricePerHour, p.rescue)
 
-		// TMPL-04 auto-select: the matched offering IS the GPU choice when the
+		// Auto-select: the matched offering IS the GPU choice when the
 		// deploy omitted gpu_type. Forward its type per attempt because
 		// auto-select candidates may span GPU types. (Raw + explicit-type
 		// deploys leave provReq.GPUType as the caller-supplied value — for those
@@ -1877,7 +1872,7 @@ func (e *Engine) walkProvisionCandidates(ctx context.Context, provReq *provider.
 		// Shared derivation, not a local divide: an unreported count degrades
 		// to the whole-node rate here exactly as it does on every priced
 		// surface, and a bid is the one place a stray divide-by-zero would
-		// reach an upstream as +Inf (D-27).
+		// reach an upstream as +Inf.
 		provReq.BidPricePerGPU = availability.PerGPUHourly(c.Offering.PricePerHour, c.Offering.GPUCount)
 
 		var candidateEnv envResolution
@@ -1963,10 +1958,10 @@ func (e *Engine) walkProvisionCandidates(ctx context.Context, provReq *provider.
 				// instance downloads and runs the raw-TCP config while every
 				// server-side signal says websocket.
 				//
-				// Measured on demo 2026-08-13 (instance gpu-052746bc): the
-				// launch reported the override, the tunnel registered, and SSH
-				// still died on the first client->container payload -- because
-				// the box had fetched the staged TCP bootstrap. The upsert is
+				// The failure mode: the
+				// launch reports the override, the tunnel registers, and SSH
+				// still dies on the first client->container payload -- because
+				// the box fetched the staged TCP bootstrap. The upsert is
 				// keyed by instance id, so re-staging per attempt is safe.
 				if err := e.db.StageInstanceBootstrap(ctx, p.instanceID, script); err != nil {
 					lastErr = fmt.Errorf("re-stage bootstrap for %s transport %q: %w", c.Prov.Name(), want, err)
@@ -1996,7 +1991,7 @@ func (e *Engine) walkProvisionCandidates(ctx context.Context, provReq *provider.
 			}
 		}
 
-		// REGION-02 + REGION-03: forward the matched offering's NATIVE region
+		// Forward the matched offering's NATIVE region
 		// + datacenter id so the provider can pin the pod. Set per attempt
 		// because each candidate may live in a different region/DC.
 		provReq.Region = c.Offering.Region
@@ -2013,8 +2008,8 @@ func (e *Engine) walkProvisionCandidates(ctx context.Context, provReq *provider.
 		// Forward the offering's provider-native GPU variant so the adapter
 		// launches the exact SKU whose stock was advertised. Without this,
 		// an adapter may reverse-map the canonical type to a preferred variant that
-		// the pinned datacenter may not stock (A100 PCIe vs SXM4 — the
-		// 2026-08-03 "Capacity changed while launching" loop). Empty for
+		// the pinned datacenter may not stock (A100 PCIe vs SXM4 — a
+		// "Capacity changed while launching" loop). Empty for
 		// adapters that don't stamp it; set per attempt because fallback
 		// candidates can be different variants.
 		provReq.UpstreamGPUID = c.Offering.UpstreamGPUID
@@ -2167,7 +2162,7 @@ func (e *Engine) walkProvisionCandidates(ctx context.Context, provReq *provider.
 		// remaining candidates from THIS walk so the bounded attempts go to
 		// suppliers that can actually take the launch. This is the gap the
 		// launch-outcome breaker cannot see — it only scores launches the
-		// provider accepted (2026-09-21→23: ~3,200 refused launches).
+		// provider accepted.
 		if errors.Is(lastErr, provider.ErrAccountUnfunded) {
 			e.fundingGate.Trip(prov.Name(), "create_rejected", lastErr.Error(), true)
 			candidates = withoutProviderAfter(candidates, attempt, prov.Name())
@@ -2215,14 +2210,14 @@ func (e *Engine) walkProvisionCandidates(ctx context.Context, provReq *provider.
 
 // recordProvisionFailure appends a PRE-INSTANCE failure to the v82 ledger — a
 // request that died before any instance row existed, and therefore leaves no
-// trace in `instances` for the failures panel to count. This is the whole reason
+// trace in `instances` for failure reporting to count. This is the whole reason
 // the ledger exists: "no upstream had capacity" is the strongest sourcing signal
 // we get, and it used to be invisible.
 //
 // Called at exactly TWO sites, both terminal returns inside Provision, so one
 // user-facing failure produces one event. It is deliberately NOT called inside
 // SelectProviderCandidates or per walk attempt — internal retries are not
-// separate failures and counting them would inflate the panel.
+// separate failures and counting them would inflate the count.
 //
 // Recording is best-effort and returns nothing: an insert error is logged and
 // swallowed. A metrics write must never fail, slow, or change the outcome of a
@@ -2291,8 +2286,8 @@ func preflightPriceRow(instanceID string, seq int, req ProvisionRequest, c Provi
 // and a nil DB both record nothing.
 //
 // Unlike the v82 ledger this IS called per attempt — that is the whole point of
-// the table. The two are not redundant: v82 counts user-facing failures for the
-// admin panel, this reconstructs how the engine got there.
+// the table. The two are not redundant: v82 counts user-facing failures for
+// operators, this reconstructs how the engine got there.
 func (e *Engine) recordAttempt(ctx context.Context, l attemptLedgerCtx, a db.ProvisionAttempt) {
 	if l.seq == nil || e.db == nil {
 		return
@@ -2338,7 +2333,7 @@ func (e *Engine) Provision(ctx context.Context, req ProvisionRequest) (resp *Pro
 	//
 	// No deadline here — the initial walk runs before any boot clock exists
 	// (the budget is sized from the placement's EstimatedReadySeconds). The
-	// rescue walk gets one, set in progressStatus, which is the phase where the
+	// rescue walk gets one, set in progressStatus, which is where the
 	// budget question actually bites.
 	attemptSeqCounter := 0
 	ledger := attemptLedgerCtx{orgID: req.OrgID, seq: &attemptSeqCounter}
@@ -2355,7 +2350,7 @@ func (e *Engine) Provision(ctx context.Context, req ProvisionRequest) (resp *Pro
 	// to this name fails instead of calling a real domain.
 	hostname := instanceID
 
-	// GPU-92: a custom-image launch is on_demand only until the preemption
+	// A custom-image launch is on_demand only until the preemption
 	// re-route can carry the full launch shape (see
 	// ErrCustomImageSpotUnsupported). Checked before the "provisioning
 	// instance" log and before any DB or spend work, so a refused request
@@ -2388,8 +2383,8 @@ func (e *Engine) Provision(ctx context.Context, req ProvisionRequest) (resp *Pro
 		if len(sshKeys) == 0 {
 			return nil, ErrSSHKeysNotFound
 		}
-		// Defense-in-depth cross-org assertion (30-DESIGN §5.3.1, Plan
-		// 30-08). GetSSHKeysByIDs does NOT filter by org_id — it
+		// Defense-in-depth cross-org assertion.
+		// GetSSHKeysByIDs does NOT filter by org_id — it
 		// resolves a list of UUIDs verbatim. A user who is a member of
 		// multiple orgs could submit an ssh_key_id from the wrong org
 		// context (key auth scopes the request to one org,
@@ -2464,7 +2459,7 @@ func (e *Engine) Provision(ctx context.Context, req ProvisionRequest) (resp *Pro
 
 	// Generate the per-instance app basic-auth credential whenever a
 	// vhost-proxied surface exists: a template app (req.AppPort != 0), the web
-	// console, or both — they share the one credential (D6). The password is
+	// console, or both — they share the one credential. The password is
 	// rendered into the bootstrap's http-proxy httpPwd, persisted on the row
 	// (v74), and returned via the operation result. Generated BEFORE the
 	// bootstrap build so it can be threaded into BootstrapData.
@@ -2477,7 +2472,7 @@ func (e *Engine) Provision(ctx context.Context, req ProvisionRequest) (resp *Pro
 		appUser, appPass = u, p
 	}
 
-	// TMPL-04: whether this template deploy auto-selects its GPU (gpu_type
+	// Whether this template deploy auto-selects its GPU (gpu_type
 	// omitted). When true, the matched offering — not the empty req.GPUType — is
 	// the authoritative GPU choice, forwarded to the provider per attempt and
 	// recorded on the persisted instance row below.
@@ -2486,8 +2481,8 @@ func (e *Engine) Provision(ctx context.Context, req ProvisionRequest) (resp *Pro
 	// 4. Build candidate list.
 	//
 	// Reserved tier: bypass the availability cache. AllocateSlot is the
-	// security gate (Plan 30-02) — it returns a Slot keyed to the org's
-	// active contract or one of the typed errors that Plan 30-06 maps to
+	// security gate — it returns a Slot keyed to the org's
+	// active contract or one of the typed errors that the handler maps to
 	// 4xx codes. The slot is held in 'allocated' state until either
 	// CreateInstance succeeds (and the FK pins it) or the deferred
 	// release-on-failure guard returns it to the pool.
@@ -2516,7 +2511,7 @@ func (e *Engine) Provision(ctx context.Context, req ProvisionRequest) (resp *Pro
 		candidates, selErr = e.selectProviderCandidates(ctx, req, trace)
 		if selErr != nil {
 			// Ledger: selection found nothing to place on — a pre-instance
-			// rejection, invisible to the failures panel before v82. Only the two
+			// rejection, invisible to failure reporting before v82. Only the two
 			// supply sentinels count. Every other selection error (price cap,
 			// disk, OS, region) is a policy/config denial, not a stock-out, and
 			// recording it would pollute the unmet-demand signal.
@@ -2538,7 +2533,7 @@ func (e *Engine) Provision(ctx context.Context, req ProvisionRequest) (resp *Pro
 			// The attempt ledger records EVERY selection failure, not just the
 			// two supply sentinels the v82 ledger counts. The distinction that
 			// matters there — unmet demand vs. a policy denial — is a property
-			// of the panel, not of the walk: a config denial that quietly kills
+			// of that report, not of the walk: a config denial that quietly kills
 			// launches is exactly the thing this table is for. The outcome says
 			// selection produced nothing to try; the reason says why.
 			e.recordAttempt(ctx, ledger, db.ProvisionAttempt{
@@ -2573,11 +2568,11 @@ func (e *Engine) Provision(ctx context.Context, req ProvisionRequest) (resp *Pro
 					fmt.Sprintf("best retail %.4f over cap %.4f", best, *req.MaxPricePerHour)))
 				return nil, &PriceExceededError{CurrentBestPerHour: best, MaxPricePerHour: *req.MaxPricePerHour}
 			}
-			// Same refusal against the price the customer actually LOOKED at
-			// (GPU-78). A pinned launch resolves to exactly one candidate, so for
+			// Same refusal against the price the customer actually LOOKED at.
+			// A pinned launch resolves to exactly one candidate, so for
 			// the dashboard this single check covers the whole card -> re-quote
-			// leg — the leg that had no protection at all and silently billed the
-			// new price. Deliberately a separate branch from the cap above:
+			// leg — the leg that would otherwise have no protection and silently bill
+			// the new price. Deliberately a separate branch from the cap above:
 			// MaxPricePerHour is consent, this is only recognition, and the two
 			// must never be conflated (see ProvisionRequest.ViewedPricePerHour).
 			if viewedPriceExceeded(best, req.ViewedPricePerHour) {
@@ -2589,10 +2584,10 @@ func (e *Engine) Provision(ctx context.Context, req ProvisionRequest) (resp *Pro
 		}
 	}
 
-	// Docker-normalization environment resolution (Phase 63, D-63-04/D-63-08).
+	// Docker-normalization environment resolution.
 	// req.Environment is the SERVER-VALIDATED class from the handler; the engine
 	// re-derives every concrete field itself against the PLACED provider's
-	// capability + the server-controlled manifest (V5 — never customer input).
+	// capability + the server-controlled manifest (never customer input).
 	// "" keeps the legacy path byte-for-byte. A certified request for a GPU with
 	// no manifest entry errors here — we never launch an unpinned certified image.
 	//
@@ -2616,7 +2611,7 @@ func (e *Engine) Provision(ctx context.Context, req ProvisionRequest) (resp *Pro
 	if envErr != nil {
 		return nil, envErr
 	}
-	// Defense in depth (custom-images Phase 1): the handler 422s a request
+	// Defense in depth: the handler 422s a request
 	// combining a customer image with an environment selection, because
 	// envRes.dockerImageOverride below would silently DISCARD the customer
 	// image in favor of the certified ref. If a future caller reaches the
@@ -2627,7 +2622,7 @@ func (e *Engine) Provision(ctx context.Context, req ProvisionRequest) (resp *Pro
 
 	// 5. Build callback URL using public URL if configured, falling back to branded hostname.
 	callbackURL := buildCallbackURL(e.config.GpuctlPublicURL, hostname, instanceID)
-	// TELEM-01: the in-pod sampler's ingest URL, built the same way.
+	// The in-pod sampler's ingest URL, built the same way.
 	telemetryURL := buildTelemetryURL(e.config.GpuctlPublicURL, hostname, instanceID)
 
 	// 6. Optionally allocate FRP port and render bootstrap script.
@@ -2670,10 +2665,10 @@ func (e *Engine) Provision(ctx context.Context, req ProvisionRequest) (resp *Pro
 		}
 		frpPort = &remotePort
 
-		// D-05: Port↔row atomicity is satisfied by terminate-on-failure at
+		// Port↔row atomicity is satisfied by terminate-on-failure at
 		// CreateInstance (see the persist branch below), NOT a single port+row
 		// transaction — holding this tx open across prov.Provision() (the slow
-		// upstream HTTP call) would exhaust the pgx pool under load (Pitfall 1).
+		// upstream HTTP call) would exhaust the pgx pool under load.
 		// AllocatePort writes no row (internal/tunnel/ports.go: it advances a
 		// round-robin cursor under an advisory xact lock and the caller persists
 		// the port via CreateInstance), so a CreateInstance failure leaks NO
@@ -2683,7 +2678,7 @@ func (e *Engine) Provision(ctx context.Context, req ProvisionRequest) (resp *Pro
 		// value before either writes its row) is backstopped by the v7 partial
 		// unique index instances_frp_remote_port_active, which makes the second
 		// CreateInstance fail with a unique violation -> terminate-on-failure
-		// fires. The reconciler (Plan 32-05) is the residual-leak backstop.
+		// fires. The reconciler is the residual-leak backstop.
 
 		e.logger.Info("allocated FRP remote port",
 			slog.String("instance_id", instanceID),
@@ -2772,7 +2767,7 @@ func (e *Engine) Provision(ctx context.Context, req ProvisionRequest) (resp *Pro
 				}
 			}
 		}
-		// Phase 63: server-derived Docker-normalization fields. Empty for legacy
+		// Server-derived Docker-normalization fields. Empty for legacy
 		// launches (envRes zero-valued when req.Environment == ""), so the raw
 		// bootstrap renders byte-for-byte unchanged. For certified-VM these carry
 		// the digest-pinned image + driver floor the bootstrap runs/enforces.
@@ -2788,10 +2783,10 @@ func (e *Engine) Provision(ctx context.Context, req ProvisionRequest) (resp *Pro
 		}
 		bootstrapData.ExpectedGPUCount = req.GPUCount
 		bootstrapData.ExpectFramework = expectedFramework(placed.Environment)
-		// Custom image (Phases 1+3). Container-native placement: the bootstrap
+		// Custom image. Container-native placement: the bootstrap
 		// runs INSIDE the customer container and launches the image's own
 		// entrypoint/cmd after sshd + tunnel setup (CustomStartB64). VM
-		// placement (Phase 3): the bootstrap owns the HOST — sshd + tunnel on
+		// placement: the bootstrap owns the HOST — sshd + tunnel on
 		// the VM, then docker-runs the digest-pinned ref beside them with the
 		// pre-flight argv, env file, and declared ports; the manifest driver
 		// floor gates the run exactly like the certified path. Every argv/env
@@ -2846,7 +2841,7 @@ func (e *Engine) Provision(ctx context.Context, req ProvisionRequest) (resp *Pro
 	// Only the provider.Provision call is retried with different providers (max 3 attempts).
 	// FRP port allocation happened once above.
 	//
-	// REGION-03: Region/DatacenterLocation are populated PER ATTEMPT from the
+	// Region/DatacenterLocation are populated PER ATTEMPT from the
 	// matched offering, because req.Regions is a CANONICAL filter set whereas
 	// providers expect their NATIVE region label. Each candidate carries its
 	// native region forward via Offering.Region.
@@ -2859,7 +2854,7 @@ func (e *Engine) Provision(ctx context.Context, req ProvisionRequest) (resp *Pro
 		InternalToken: internalToken,
 		CallbackURL:   callbackURL,
 		StartupScript: startupScript,
-		// Template fields (Plan 03 already added these to provider.ProvisionRequest;
+		// Template fields (already added these to provider.ProvisionRequest;
 		// here we only POPULATE them). Empty for raw instances -> the adapter
 		// falls back to its default image and the SSH-only "22/tcp" port set, so
 		// the raw path is byte-for-byte unchanged.
@@ -2877,8 +2872,8 @@ func (e *Engine) Provision(ctx context.Context, req ProvisionRequest) (resp *Pro
 	// The disk floor travels ONLY for an explicit customer request — the same
 	// requireDiskGB scoping candidate narrowing uses. Request-scoped, not
 	// per-candidate: the requested size doesn't change across fallback attempts.
-	// An adapter may additionally floor placement on its own create size
-	// (GPU-73), so default launches do not land on short-disk hosts; MinDiskGB
+	// An adapter may additionally floor placement on its own create size,
+	// so default launches do not land on short-disk hosts; MinDiskGB
 	// stays explicit-only here.
 	if req.RequestedDiskGB != nil {
 		provReq.MinDiskGB = effectiveDisk
@@ -2886,14 +2881,14 @@ func (e *Engine) Provision(ctx context.Context, req ProvisionRequest) (resp *Pro
 	// The template's driver floor travels the same way — request-scoped, not
 	// per-candidate, since the image does not change across fallback attempts.
 	provReq.MinCUDA = req.MinCUDA
-	// Phase 63 container-native certified: point the adapter image at the pinned
+	// Container-native certified: point the adapter image at the pinned
 	// manifest ref so the provider runs the Certified Image natively (no nested
 	// docker in bootstrap). Empty for every other path, so DockerImage keeps its
 	// caller/template value and the raw + template paths stay byte-for-byte intact.
 	if envRes.dockerImageOverride != "" {
 		provReq.DockerImage = envRes.dockerImageOverride
 	}
-	// Carry the engine-allocated FRP remote port to the adapter (D-59-01). Only
+	// Carry the engine-allocated FRP remote port to the adapter. Only
 	// the community adapter reads it; every other adapter ignores it. frpPort is
 	// the surviving *int (remotePort is block-scoped to the tunnel setup above and
 	// out of scope here) — nil-guarded, exactly as db.Instance{FRPRemotePort: frpPort}
@@ -2928,7 +2923,7 @@ func (e *Engine) Provision(ctx context.Context, req ProvisionRequest) (resp *Pro
 		// All attempts failed. FRP needs no cleanup -- the port allocation committed
 		// but the instance row was never created, so no active instance holds the
 		// port; the round-robin cursor will hand it out again once it cycles back.
-		// This is the same D-05 reasoning as the FRP-port tx above: AllocatePort
+		// This is the same reasoning as the FRP-port tx above: AllocatePort
 		// writes no row.
 		// (Distinct from the persist-failure path below, where the upstream WAS
 		// created and so is terminated — see the CreateInstance guard.)
@@ -2941,7 +2936,7 @@ func (e *Engine) Provision(ctx context.Context, req ProvisionRequest) (resp *Pro
 		return nil, walkErr
 	}
 
-	// TMPL-04: auto-select resolved the GPU type via the matched (winning)
+	// Auto-select resolved the GPU type via the matched (winning)
 	// offering — reflect it on the request so the persisted instance row records
 	// the real GPU type instead of the empty placeholder the caller sent.
 	if autoSelectGPU {
@@ -2966,13 +2961,12 @@ func (e *Engine) Provision(ctx context.Context, req ProvisionRequest) (resp *Pro
 	// (RetailPrice never floors a non-positive wholesale).
 	retailPricePerHour := e.billedRetail(ctx, offering.PricePerHour, provResult.CostPerHour, prov.Name(), effectiveDisk, req.MaxPricePerHour)
 
-	// Upstream (COGS) basis for the margin panel. Prefer the provider's actual
+	// Upstream (COGS) basis for margin reporting. Prefer the provider's actual
 	// reported per-instance charge (some adapters echo the live rate, which can
 	// differ from the catalog e.g. spot); fall back to the offering's wholesale
 	// whole-node rate — the same number RetailPrice marks up — when the adapter
 	// does not report one. Without this fallback every provider that doesn't echo
-	// a charge stored upstream=0,
-	// which zeroed COGS and showed a false +100% margin in the admin panel.
+	// a charge would store upstream=0, zeroing COGS and overstating margin.
 	// Reserved tier intentionally keeps 0 (flat-fee, off-platform).
 	upstreamPricePerHour := provResult.CostPerHour
 	if upstreamPricePerHour <= 0 && req.Tier != provider.TierReserved {
@@ -2981,8 +2975,8 @@ func (e *Engine) Provision(ctx context.Context, req ProvisionRequest) (resp *Pro
 
 	// Partner cost discounts (PROVIDER_COST_DISCOUNT_PCT_<NAME>): some providers
 	// invoice us below their listed/reported prices (e.g. a partner agreement that bills 10%
-	// under list at invoicing while the supplier's API still reports list). Record the discounted rate as COGS so the margin
-	// panel reflects what we actually pay, not the list price.
+	// under list at invoicing while the supplier's API still reports list). Record the discounted rate as COGS so margin
+	// reporting reflects what we actually pay, not the list price.
 	if disc := e.costDiscountFor(ctx, prov.Name()); disc > 0 && upstreamPricePerHour > 0 {
 		upstreamPricePerHour *= 1.0 - disc/100.0
 	}
@@ -3006,7 +3000,7 @@ func (e *Engine) Provision(ctx context.Context, req ProvisionRequest) (resp *Pro
 		Status:               StateCreating,
 		InternalToken:        &internalToken,
 		TemplateID:           req.TemplateID,
-		// The customer's per-instance runtime bound (schema v92, GPU-60). Only
+		// The customer's per-instance runtime bound (schema v92). Only
 		// the REQUESTED hours are persisted here; the absolute deadline is
 		// armed later, by SetInstanceRunning, so the bound counts usable
 		// runtime rather than the provisioning window. nil for every launch
@@ -3015,7 +3009,7 @@ func (e *Engine) Provision(ctx context.Context, req ProvisionRequest) (resp *Pro
 	}
 	// Record the customer's canonical image ref (schema v89). Gated on
 	// CustomerImage so template/certified images never land in the column —
-	// those stay server-internal (TMPL-13).
+	// those stay server-internal.
 	if req.CustomerImage && req.Image != "" {
 		img := req.Image
 		inst.Image = &img
@@ -3026,7 +3020,7 @@ func (e *Engine) Provision(ctx context.Context, req ProvisionRequest) (resp *Pro
 			inst.AppPort = &ap
 		}
 	}
-	// Persist the app credential (schema v74, revising the D6 surface-once
+	// Persist the app credential (schema v74, revising the surface-once
 	// rule) so the org-scoped instance reads can re-surface the app/console
 	// login for the instance's lifetime — the "Open in browser" button is
 	// useless if the credential dies with the deploy modal. Same trust
@@ -3055,12 +3049,12 @@ func (e *Engine) Provision(ctx context.Context, req ProvisionRequest) (resp *Pro
 	}
 	if err := e.db.CreateInstance(ctx, &inst); err != nil {
 		// Upstream succeeded but we can't track it — terminate or we pay forever.
-		// This guard covers BOTH BLOCK-02 (generic persist failure) AND BLOCK-03
-		// (a v7 partial-unique-index violation on frp_remote_port from a concurrent
-		// allocator race surfaces HERE as a CreateInstance error — see the D-05
+		// This guard covers BOTH a generic persist failure AND a v7
+		// partial-unique-index violation on frp_remote_port (a concurrent
+		// allocator race surfaces HERE as a CreateInstance error — see the
 		// note at the FRP-port tx above).
 		// Detached ctx: the caller's ctx may already be cancelling. Best-effort:
-		// the reconciler (internal/reconcile, Plan 32-05) is the backstop if this
+		// the reconciler (internal/reconcile) is the backstop if this
 		// Terminate fails.
 		tctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 		if termErr := prov.Terminate(tctx, provResult.UpstreamID, provReq.Region); termErr != nil {
@@ -3075,7 +3069,7 @@ func (e *Engine) Provision(ctx context.Context, req ProvisionRequest) (resp *Pro
 		return nil, fmt.Errorf("provision: persist instance: %w", err)
 	}
 
-	// instance.creating webhook (GPU-45): the record now exists, the create
+	// instance.creating webhook: the record now exists, the create
 	// was accepted. Exactly-once by construction — this is the sole
 	// CreateInstance site and each provision creates exactly one row. A
 	// later boot-stall rescue re-points this SAME row (RebindInstanceUpstream)
@@ -3099,7 +3093,7 @@ func (e *Engine) Provision(ctx context.Context, req ProvisionRequest) (resp *Pro
 	// BootRescueCapability inside bootStallDetectorFor, but the
 	// upstream-terminal failover in progressStatus needs the rescue state on
 	// every provider — any upstream can accept a create and then kill the VM
-	// before it runs (live 2026-09: a VM supplier ERROR'd ~25s post-create).
+	// before it runs.
 	// In-memory only: a restart mid-boot falls back to the durable reaper.
 	var rescue *bootRescue
 	if e.bootRescueAttempts > 0 && req.Tier != provider.TierReserved {
@@ -3189,7 +3183,7 @@ func (e *Engine) Terminate(ctx context.Context, instanceID string) error {
 
 	// 3. Transition to stopping using optimistic locking — but not for an
 	// `error` row; see shouldTransitionToStopping for why (SQLSTATE 23505 on the
-	// v7 port index, which aborted 187 prod terminates).
+	// v7 port index, which would abort the terminate).
 	//
 	// One behaviour change, deliberate: a terminate retried on a row already in
 	// `error` that fails upstream again no longer re-emits instance.failed,
@@ -3248,7 +3242,7 @@ func (e *Engine) Terminate(ctx context.Context, instanceID string) error {
 						slog.String("error", setErr.Error()),
 					)
 				}
-				// instance.failed webhook (GPU-45), gated on the guarded flip
+				// instance.failed webhook, gated on the guarded flip
 				// so a RETRIED terminate that keeps failing upstream while the
 				// row already sits in error does not re-emit. (A terminate
 				// retried after leaving error — error→stopping→error — is a
@@ -3263,7 +3257,7 @@ func (e *Engine) Terminate(ctx context.Context, instanceID string) error {
 
 		// Self-healing verification — confirm the upstream call actually
 		// terminated the instance. Catches the regional-routing class of
-		// bug (Pitfall 10): Terminate hits a backend that doesn't own the
+		// bug: Terminate hits a backend that doesn't own the
 		// machine_id, returns a no-op success, and the instance keeps
 		// billing. Poll GetStatus a few times; if still alive on the last
 		// check, fire one more Terminate. If verification ultimately fails
@@ -3277,7 +3271,7 @@ func (e *Engine) Terminate(ctx context.Context, instanceID string) error {
 	if err != nil {
 		return fmt.Errorf("terminate: update DB: %w", err)
 	}
-	// instance.terminated webhook (GPU-45): emit only when THIS call performed
+	// instance.terminated webhook: emit only when THIS call performed
 	// the flip (TerminateInstance is guarded on status NOT IN ('terminated')),
 	// so a concurrent/repeated terminate cannot double-emit.
 	if terminatedNow {
@@ -3319,7 +3313,7 @@ func (e *Engine) Terminate(ctx context.Context, instanceID string) error {
 // verifyUpstreamTerminated polls GetStatus to confirm the upstream call
 // actually killed the instance, and re-issues Terminate once if not.
 //
-// Why: Pitfall 10-class bugs (Terminate hits a regional backend that
+// Why: some upstream bugs (Terminate hits a regional backend that
 // doesn't own the machine_id, returns a no-op success) silently leak
 // upstream resources while the user's billing keeps running. After
 // Terminate returns nil we cannot trust that alone — verify with a
@@ -3411,16 +3405,16 @@ func (e *Engine) selectProviderCandidates(ctx context.Context, req ProvisionRequ
 
 	var candidates []ProviderCandidate
 
-	// Custom-image gate (TMPL-05 / D2): a template deploy ships a custom Docker
+	// Custom-image gate: a template deploy ships a custom Docker
 	// image (req.Image != ""). Providers that ignore the image (VM OS images,
 	// fixed provider templates) would silently boot the wrong image
-	// (T-31-05a Elevation), so they are rejected up front. The eligibility
+	// (Elevation), so they are rejected up front. The eligibility
 	// filter cannot do this — it runs on the provider-anonymized availability
 	// set — so the gate lives HERE, where provider identity is known. Raw
 	// instances (req.Image == "") are unaffected.
 	requireCustomImage := req.Image != ""
 
-	// Exact-offering pin gate (D-63-08): when the request names
+	// Exact-offering pin gate: when the request names
 	// a specific offering (req.SelectedOfferingID), placement must return ONLY the
 	// offering whose deterministic id matches — never fall through to the
 	// price-sorted set below and silently hand the user a different (often
@@ -3428,7 +3422,7 @@ func (e *Engine) selectProviderCandidates(ctx context.Context, req ProvisionRequ
 	// candidate set. If the pinned offering has drained between catalog read and
 	// launch, we return an explicit typed error (ErrOfferingUnavailable) BEFORE
 	// the price sort, so no substitute can win. The error carries no provider
-	// name, upstream body, or digest (T-63-04).
+	// name, upstream body, or digest.
 	requireExactOffering := req.SelectedOfferingID != ""
 
 	// Raw-VM OS gate (the launch OS picker): a raw_vm:<os> launch may only land
@@ -3484,7 +3478,7 @@ func (e *Engine) selectProviderCandidates(ctx context.Context, req ProvisionRequ
 	// "no longer available"/"no capacity" defaults.
 	droppedByEntrypoint := 0
 
-	// TMPL-04 auto-select: a template deploy that omits gpu_type picks the
+	// Auto-select: a template deploy that omits gpu_type picks the
 	// cheapest GPU meeting the template's VRAM floor (req.MinVRAMGB) instead of
 	// matching an exact gpu_type. The price sort below makes the cheapest
 	// eligible offering candidates[0], and its GPUType becomes the selection
@@ -3494,7 +3488,7 @@ func (e *Engine) selectProviderCandidates(ctx context.Context, req ProvisionRequ
 	// gpu_type match unchanged.
 	autoSelect := req.autoSelectsGPU()
 
-	// GPU-87: the explicit-gpu_type counterpart of the auto-select floor above.
+	// The explicit-gpu_type counterpart of the auto-select floor above.
 	// A template deploy that NAMES a GPU smaller than the template's own
 	// min_vram_gb can never boot, so refuse it here rather than provisioning it
 	// and letting it die 1-2 minutes later.
@@ -3560,8 +3554,8 @@ func (e *Engine) selectProviderCandidates(ctx context.Context, req ProvisionRequ
 			)
 			continue
 		}
-		// Availability-only capability gate (Phase 58 CR-01): an adapter that
-		// declares itself non-provisionable (communitycloud pre-Phase-59 — its
+		// Availability-only capability gate: an adapter that
+		// declares itself non-provisionable (a community adapter without a lifecycle — its
 		// Provision is a deterministic ErrNotImplemented stub) surfaces catalog
 		// rows via the availability poller but must never enter the candidate
 		// set, where each of its machines would burn one of the bounded
@@ -3593,17 +3587,17 @@ func (e *Engine) selectProviderCandidates(ctx context.Context, req ProvisionRequ
 		// Template-deploy image gate. Scoped to !req.CustomerImage: template
 		// images MUST land on a provider that honors the image natively, but a
 		// CUSTOMER image has its own two-path gate right below (container
-		// native OR the Phase-3 bootstrap docker-run on VM capacity) — left
-		// unscoped, this gate silently dropped every VM provider from
-		// customer-image placement, so a pinned VM offering always failed
-		// "no longer available" (caught live in the Phase-3 demo E2E).
+		// native OR the bootstrap docker-run on VM capacity) — left
+		// unscoped, this gate would silently drop every VM provider from
+		// customer-image placement, so a pinned VM offering would always fail
+		// "no longer available".
 		if requireCustomImage && !req.CustomerImage && !SupportsCustomImage(prov.Name()) {
 			e.logger.Debug("skipping provider: no custom-image support for template deploy",
 				slog.String("provider", prov.Name()),
 			)
 			continue
 		}
-		// Customer-supplied image (Phases 1+3): container-native providers run
+		// Customer-supplied image: container-native providers run
 		// the image natively (SupportsCustomerImage); certified-capable VM
 		// providers docker-run it from the bootstrap (CustomerImageVMCapable)
 		// — but ONLY for public images: a private-registry login would have to
@@ -3686,7 +3680,7 @@ func (e *Engine) selectProviderCandidates(ctx context.Context, req ProvisionRequ
 			if o.Tier != req.Tier {
 				continue
 			}
-			// REGION-03: provider adapters emit NATIVE region labels
+			// Provider adapters emit NATIVE region labels
 			// ("del", "Delhi", "yto"). The user submits CANONICAL
 			// codes ("india-south") sourced from the availability cache. Normalize
 			// the offering's region through the same map the cache uses so both
@@ -3712,7 +3706,7 @@ func (e *Engine) selectProviderCandidates(ctx context.Context, req ProvisionRequ
 			// offering whose (provider, gpu_type) recently kept dying at
 			// boot is skipped even though the provider still advertises
 			// stock — advertised availability proved to be a claim, not a
-			// fact (GPU-108: a VM supplier's stock endpoint listed A100s its
+			// fact (a VM supplier's stock endpoint listed A100s its
 			// scheduler could not place). Allow, not State, on purpose:
 			// after the cooldown it admits half-open probe launches, whose
 			// outcome then heals or re-trips the circuit. A staff provider
@@ -3746,7 +3740,7 @@ func (e *Engine) selectProviderCandidates(ctx context.Context, req ProvisionRequ
 					continue
 				}
 			}
-			// D-63-08 exact-offering pin: keep only the offering whose
+			// Exact-offering pin: keep only the offering whose
 			// deterministic id equals the pinned selection. The canonical region
 			// is the SAME value the catalog hashed into the id it handed the
 			// client (availability.OfferingID over the Normalize'd region), so the
@@ -3757,7 +3751,7 @@ func (e *Engine) selectProviderCandidates(ctx context.Context, req ProvisionRequ
 					continue
 				}
 			}
-			// ENTRYPOINT steer (live finding 2026-09-02, GPU-101 retires it):
+			// ENTRYPOINT steer:
 			// a provider that starts the bootstrap as ENTRYPOINT arguments
 			// cannot host an image whose CONFIG defines one — the bootstrap
 			// never runs unless the entrypoint happens to exec "$@", which
@@ -3781,7 +3775,7 @@ func (e *Engine) selectProviderCandidates(ctx context.Context, req ProvisionRequ
 				)
 				continue
 			}
-			// PINNED-only disk cap (the 2026-08-11 marketplace clamp defect): an
+			// PINNED-only disk cap: an
 			// explicitly requested disk that exceeds the storage the pinned
 			// offering advertised would not fail upstream — the marketplace
 			// adapter's upstream accepts the create, bills the requested size,
@@ -3841,16 +3835,16 @@ func (e *Engine) selectProviderCandidates(ctx context.Context, req ProvisionRequ
 			return nil, ErrImageEntrypointUnavailable
 		}
 		// A pinned launch that matched nothing means the exact offering drained
-		// between catalog read and launch. Fail EXPLICITLY (D-63-08) — never let
+		// between catalog read and launch. Fail EXPLICITLY — never let
 		// the caller retry into the general placement path and get a silent
-		// substitute. The message names no provider (T-63-04).
+		// substitute. The message names no provider.
 		if requireExactOffering {
 			return nil, ErrOfferingUnavailable
 		}
 		// A raw_vm:<os> launch that matched nothing means no live capacity for
 		// this request comes from a provider with a verified image for that OS.
 		// Same honesty contract as the offering pin: explicit error, never a
-		// silent boot of a different OS (T-63-04 — no provider named).
+		// silent boot of a different OS (no provider named).
 		if requireOSID != "" {
 			return nil, ErrOSUnavailable
 		}
@@ -3877,8 +3871,8 @@ func (e *Engine) selectProviderCandidates(ctx context.Context, req ProvisionRequ
 	// retail order is also what the catalog shows, so the selection matches
 	// what the user compared against. On equal retail price, registry
 	// iteration order provides the implicit tiebreak (earlier-registered
-	// provider = higher priority). Per CONTEXT.md: "higher-margin provider
-	// wins (existing priority list handles this -- no new mechanism)".
+	// provider = higher priority), so the higher-margin provider wins through
+	// the existing priority list with no new mechanism.
 	// sort.SliceStable preserves registry insertion order as the tiebreaker.
 	//
 	// The disk term rides along via retailWithDisk so "cheapest" means cheapest
@@ -3889,12 +3883,12 @@ func (e *Engine) selectProviderCandidates(ctx context.Context, req ProvisionRequ
 	// to before.
 	//
 	// Retail is computed ONCE per candidate up front rather than inside the
-	// comparator. The markup now resolves through the admin Store, whose cache
-	// can expire (or be invalidated by a panel edit) mid-sort — a comparator
+	// comparator. The markup now resolves through the runtime store, whose cache
+	// can expire (or be invalidated by an operator edit) mid-sort — a comparator
 	// that re-read it could return ri<rj and rj<ri for the same pair, which
 	// breaks sort's strict weak ordering. Precomputing also drops the lookups
 	// from O(n log n) to O(n).
-	// Customer image (Phase 3): keep the candidate set HOMOGENEOUS by
+	// Customer image: keep the candidate set HOMOGENEOUS by
 	// deployment class. The bootstrap is rendered once against candidates[0]
 	// (container mode = in-container launch script; vm mode = the docker-run
 	// block), so a fail-over that crossed classes would ship the wrong render.
@@ -4006,7 +4000,7 @@ func (e *Engine) selectProviderCandidates(ctx context.Context, req ProvisionRequ
 // only creates the replacement. All of Provision's abuse/spend gates apply —
 // a reroute blocked by a frozen org or spend cap fails like any other launch.
 func (e *Engine) RerouteSpot(ctx context.Context, inst db.Instance) (*ProvisionResponse, error) {
-	// GPU-92: the request below is rebuilt from the row's GPU shape only. A
+	// The request below is rebuilt from the row's GPU shape only. A
 	// custom-image launch (row.image) or a template deploy (row.template_id)
 	// carries image/env/ports/entrypoint/registry state that the row does not
 	// hold, so a reroute would boot a default-image replacement and present it
@@ -4033,7 +4027,7 @@ func (e *Engine) RerouteSpot(ctx context.Context, inst db.Instance) (*ProvisionR
 		Tier:     provider.TierSpot,
 		Regions:  []string{availability.Normalize(inst.Region, "", inst.UpstreamProvider)},
 		// The per-instance runtime bound follows the customer across the
-		// reroute (GPU-60). Without this the platform itself would launch the
+		// reroute. Without this the platform itself would launch the
 		// unbounded instance the bound exists to prevent: the customer asked
 		// for a machine that stops on its own, a preemption they never saw
 		// replaced it, and nothing would ever stop the replacement.
@@ -4124,7 +4118,7 @@ func IsBootTimeout(reason string) bool {
 // BootRescueCapability providers — a stall verdict terminates the stalled
 // upstream early and relaunches on replacement capacity inside the SAME
 // budget (the timeout timer is never reset) — and it powers the
-// upstream-terminal failover (GPU-108) on EVERY provider: an upstream that
+// upstream-terminal failover on EVERY provider: an upstream that
 // reports terminated/error pre-running is relaunched on the next candidate
 // with the failed provider excluded. nil — reserved tier or rescues
 // disabled — keeps the historical poll behavior byte-for-byte.
@@ -4226,7 +4220,7 @@ func (e *Engine) progressStatus(instanceID string, budget time.Duration, rescue 
 			e.logger.Error("provisioning timeout",
 				slog.String("instance_id", instanceID),
 			)
-			// BLOCK-04 (SC-3): terminate the stuck upstream BEFORE marking error so it
+			// Terminate the stuck upstream BEFORE marking error so it
 			// stops costing money. Detached ctx (the poll ctx is context.Background but
 			// give Terminate its own deadline). "not found" = already gone, not an error.
 			// The reconciler (internal/reconcile) backstops a no-op/wrong-region terminate.
@@ -4275,7 +4269,7 @@ func (e *Engine) progressStatus(instanceID string, budget time.Duration, rescue 
 
 			timeoutReason := fmt.Sprintf("provisioning timeout: instance did not become SSH-reachable within %s", budget)
 			if flipped, _ := e.db.SetInstanceError(ctx, instanceID, timeoutReason); flipped {
-				// instance.failed webhook (GPU-45), gated on the guarded flip.
+				// instance.failed webhook, gated on the guarded flip.
 				e.emitInstanceFailed(ctx, inst, timeoutReason)
 			}
 			return
@@ -4477,7 +4471,7 @@ func (e *Engine) progressStatus(instanceID string, budget time.Duration, rescue 
 					}
 					// Booting->running is owned by the bootstrap's ready
 					// callback for BOTH kinds: app_ready for a service
-					// template (two-writer race, TMPL-10) and tunnel_up for a
+					// template (two-writer race) and tunnel_up for a
 					// raw instance (RAWREADY — "running" must imply the SSH
 					// tunnel is registered, not just that the provider
 					// attached an IP; a floating-IP race showed Running
@@ -4523,11 +4517,10 @@ func (e *Engine) progressStatus(instanceID string, budget time.Duration, rescue 
 						fmt.Errorf("upstream reported %s before running", status.Status),
 					)
 				}
-				// Upstream-terminal failover (GPU-108): the provider accepted
-				// the create and then killed the VM before it ever ran (live
-				// 2026-09, a VM supplier: its stock endpoint advertised capacity the
-				// scheduler didn't have, so creates died in ERROR ~25s in —
-				// 55 failed launches across 14 orgs in a week). The instance
+				// Upstream-terminal failover: the provider accepted
+				// the create and then killed the VM before it ever ran (a
+				// stock endpoint can advertise capacity the scheduler does not
+				// have, so creates die in ERROR soon after). The instance
 				// never reached running, so no billing session exists and a
 				// relaunch is billing-safe by construction. The failed
 				// provider is excluded from the re-match (its catalog still
@@ -4539,7 +4532,7 @@ func (e *Engine) progressStatus(instanceID string, budget time.Duration, rescue 
 				// just proved unfillable. A staff provider pin is honored:
 				// no cross-provider failover behind a pin.
 				// attemptBootRescue terminates the dead upstream FIRST
-				// (BLOCK-04 ordering), so the pre-terminate below stays on
+				// (ordering), so the pre-terminate below stays on
 				// the no-rescue path only.
 				e.recordBootFailure(ctx, rescue, instanceID, inst, verdictUpstreamTerminal, "")
 				if rescue != nil && rescue.attemptsLeft > 0 && rescue.req.PinnedProvider == "" {
@@ -4566,7 +4559,7 @@ func (e *Engine) progressStatus(instanceID string, budget time.Duration, rescue 
 					}
 					return
 				}
-				// BLOCK-04 (SC-3), second call site: the upstream reports terminal but
+				// Second call site: the upstream reports terminal but
 				// may still hold a billable shell — fire Terminate before marking error.
 				// Idempotent; "not found" swallowed; reconciler backstops a no-op.
 				e.terminateStuckUpstream(prov, inst, instanceID, "upstream-terminal: failed to terminate stuck upstream")
@@ -4587,13 +4580,13 @@ func (e *Engine) progressStatus(instanceID string, budget time.Duration, rescue 
 // bootstrap's ready callback (handlers_internal.go) is the sole authority.
 //
 // Why (two gates, same shape):
-//   - Service template (inst.TemplateID != nil): TMPL-10 / Pitfall 5 — the
+//   - Service template (inst.TemplateID != nil): the
 //     SSH-IP signal is app-agnostic and would mark "running" while ComfyUI is
-//     still loading, 502-ing the deploy URL for ~90s. The callback flips only
+//     still loading, 502-ing the deploy URL meanwhile. The callback flips only
 //     on app_ready=="true".
-//   - Raw instance (TemplateID nil): RAWREADY — the provider attaching an IP
+//   - Raw instance (TemplateID nil): the provider attaching an IP
 //     says nothing about the FRP tunnel. On some VM suppliers' GPU flavors the guest
-//     can boot minutes before the floating IP, and pre-#55 bootstraps died
+//     can boot minutes before the floating IP, and a bootstrap that did not wait died
 //     there forever: the dashboard said Running while `ssh -p <port>` was
 //     connection-refused. The callback flips only on tunnel_up!="false",
 //     which the bootstrap now derives from probing its own public SSH port
@@ -4620,7 +4613,7 @@ func (e *Engine) progressStatusStep(ctx context.Context, instanceID string, stat
 
 	isTemplate := inst.TemplateID != nil
 	if isTemplate {
-		// TMPL-10 / Pitfall 5: defer to the app_ready callback. Do NOT flip to
+		// Defer to the app_ready callback. Do NOT flip to
 		// running here. upstream_ip is intentionally not persisted (SSH coords
 		// come from frp_remote_port, not upstream_ip).
 		e.logger.Info("template instance: deferring booting->running to app_ready callback",
@@ -4666,7 +4659,7 @@ func (e *Engine) progressStatusStep(ctx context.Context, instanceID string, stat
 // terminateStuckUpstream tears down the provider-side upstream for an instance
 // that progressStatus is about to mark error (provisioning timeout or an
 // upstream-terminal poll result). It is called BEFORE SetInstanceError on both
-// failure paths so a stuck "creating" pod stops costing money (BLOCK-04 / SC-3).
+// failure paths so a stuck "creating" pod stops costing money.
 //
 // Detached context: progressStatus's poll ctx is context.Background(), but each
 // Terminate gets its OWN 30s deadline via context.WithTimeout so a hung provider
@@ -4676,7 +4669,7 @@ func (e *Engine) progressStatusStep(ctx context.Context, instanceID string, stat
 // is swallowed — the pod is already gone, which is the desired end state, not an
 // error worth logging. Any other terminate failure is logged with logLabel (which
 // distinguishes the two call sites) and left for the reconciler
-// (internal/reconcile, Plan 32-05) to backstop on the next tick.
+// (internal/reconcile) to backstop on the next tick.
 func (e *Engine) terminateStuckUpstream(prov provider.Provider, inst *db.Instance, instanceID, logLabel string) {
 	if prov == nil || inst == nil || inst.UpstreamID == "" {
 		return
@@ -4696,15 +4689,13 @@ func (e *Engine) terminateStuckUpstream(prov provider.Provider, inst *db.Instanc
 // still in a pre-ready state (creating/provisioning/booting) is treated as a
 // failed provision and reaped. It MUST stay above the largest boot-class budget
 // (provisioningBudget) so the durable reaper never preempts a legitimately slow
-// boot — the slowest seen was a 20min estimate -> 40min budget;
-// live-measured 2026-08-12: a healthy T4 Delhi launch was 19min allocating +
-// still image-pulling when the old 30m backstop reaped it at minute 32), so
+// boot. The slowest boot class carries a 20min estimate -> 40min budget, and a
+// healthy launch can still be image-pulling past the 30-minute mark, so
 // 45m leaves headroom; raise this if a slower boot class is added.
 // The live in-memory watchdog (progressStatus) reaps non-template instances at
 // their exact per-instance budget; this flat backstop catches what no watchdog
 // covers — template deploys (which get no watchdog) and any provision orphaned
 // by a process restart (the watchdog is in-memory and dies with the process).
-// AUDIT-05-001 (CRIT) / AUDIT-05-002 (HIGH).
 const reapStuckProvisionAfter = 45 * time.Minute
 
 // ReapStuckProvisions terminates and closes billing for every instance stuck in
@@ -4748,7 +4739,7 @@ func (e *Engine) ReapStuckProvisions(ctx context.Context) error {
 		}
 		reapReason := fmt.Sprintf("provisioning timeout (reaper): stuck in %q for over %s", inst.Status, reapStuckProvisionAfter)
 		_, _ = e.db.SetInstanceError(ctx, inst.InstanceID, reapReason)
-		// instance.failed webhook (GPU-45), gated on the optimistic
+		// instance.failed webhook, gated on the optimistic
 		// UpdateInstanceStatus win above (updated==true on this path), so a
 		// concurrent watchdog/terminate that already moved the row cannot
 		// cause a double emission.
@@ -4780,7 +4771,7 @@ func autoTerminateReason(hours int) string {
 const autoTerminateSweepLimit = 25
 
 // SweepAutoTerminate terminates every running instance whose per-instance
-// runtime bound has elapsed (GPU-60). Called once per billing tick (60s) from
+// runtime bound has elapsed. Called once per billing tick (60s) from
 // the ticker's runTick, next to ReapStuckProvisions — the same leader-gated,
 // durable cadence, chosen for the same reason: the failure this defends against
 // is an unattended client that is no longer there, so enforcement has to live
@@ -4981,8 +4972,8 @@ func buildCallbackURL(publicURL, hostname, instanceID string) string {
 	return "https://" + hostname + "/internal/instances/" + instanceID + "/ready"
 }
 
-// buildTelemetryURL constructs the in-pod telemetry ingest URL for an instance
-// (TELEM-01), mirroring buildCallbackURL: GpuctlPublicURL when configured,
+// buildTelemetryURL constructs the in-pod telemetry ingest URL for an instance,
+// mirroring buildCallbackURL: GpuctlPublicURL when configured,
 // falling back to the branded hostname. The in-pod nvidia-smi sampler POSTs
 // here on a recurring cadence under the same per-instance InternalToken.
 func buildTelemetryURL(publicURL, hostname, instanceID string) string {
@@ -5002,7 +4993,7 @@ func buildProbeURL(publicURL, hostname, instanceID string) string {
 }
 
 // appBasicAuthUser is the fixed username for the per-instance app basic-auth.
-// Only the password is secret (D6); the username is a constant so docs/CLI can
+// Only the password is secret; the username is a constant so docs/CLI can
 // hardcode "gpuai" in the example curl.
 const appBasicAuthUser = "gpuai"
 
@@ -5024,12 +5015,12 @@ func (e *Engine) webConsoleAvailable(appPort int) bool {
 		appPort != webTerminalPort
 }
 
-// generateAppBasicAuth produces the per-instance app/console credential (D6):
+// generateAppBasicAuth produces the per-instance app/console credential:
 // a fixed user ("gpuai") and a cryptographically random URL-safe-base64
 // password.
 //
 // 18 raw bytes -> 24 base64-url chars (RawURLEncoding, no padding). RawURL
-// alphabet is [A-Za-z0-9_-] — no shell-meta characters, satisfying the Plan-04
+// alphabet is [A-Za-z0-9_-] — no shell-meta characters, satisfying the
 // frpc.toml injection guard (the password is rendered into the bootstrap's
 // httpPwd). The password is surfaced via the operation result, persisted on
 // the instance row for org-scoped reads (v74), and never logged.
@@ -5066,14 +5057,12 @@ func sshPortFromStatus(status *provider.InstanceStatus) int {
 // provision result's region if available, falling back to the offering's
 // region, then to "unknown" as a last resort. The final "unknown" fallback
 // prevents NOT NULL constraint violations on instances.region when a
-// supplier returns an offering with no region info (Pitfall 6 from
-// 15-RESEARCH.md).
+// supplier returns an offering with no region info.
 //
-// Both sources carry provider-NATIVE labels (e.g. "yto",
-// "Delhi", ...), so the value is passed through
-// availability.Normalize — the same D-05 single source of truth the catalog
-// uses — before persisting. Without this, customers saw a mix of canonical
-// and native region labels on /v1/instances (migration v28 backfills the
+// Both sources carry provider-NATIVE labels (e.g. "yto"), so the value is
+// passed through availability.Normalize — the same single source of truth the
+// catalog uses — before persisting. Without this, /v1/instances would show a
+// mix of canonical and native region labels (migration v28 backfills the
 // rows written before this fix).
 func regionFromResult(result *provider.ProvisionResult, offering *provider.GPUOffering) string {
 	raw := result.Region

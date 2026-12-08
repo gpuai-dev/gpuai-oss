@@ -1,4 +1,4 @@
-// GPU-87: unit tests for the ONE comparison that decides whether an explicit
+// Unit tests for the ONE comparison that decides whether an explicit
 // gpu_type clears a template's min_vram_gb floor. Both handlers and the engine
 // route through TemplateVRAMShortfall, so everything pinned here is pinned for
 // every layer at once (the cross-layer matrix in engine_template_floor_test.go
@@ -20,9 +20,8 @@ func TestTemplateVRAMShortfall(t *testing.T) {
 		gpuType    provider.GPUType
 		wantErr    bool
 	}{
-		// The prod shape: org a054bcdb launched sglang (floor 24) onto an
-		// rtx_a4000 (16 GB) five times, each dying on boot in 1-2 minutes.
-		{"prod shape: sglang on rtx_a4000", "sglang", 24, provider.GPUTypeRTXA4000, true},
+		// sglang (floor 24) on an rtx_a4000 (16 GB) dies on boot.
+		{"below floor: sglang on rtx_a4000", "sglang", 24, provider.GPUTypeRTXA4000, true},
 		// Exactly at the floor is allowed — and the L4 is the reason the
 		// comparison must run through NormalizeVRAM: upstreams report 22 for a
 		// 24 GB card, and template floors are written in nameplate terms.
@@ -80,7 +79,7 @@ func TestTemplateVRAMErrorMessageIsActionable(t *testing.T) {
 		}
 	}
 	// At least one compatible type must be named — otherwise the customer is
-	// back to guessing, which is exactly the loop this ticket ends.
+	// back to guessing, which is exactly the loop this error ends.
 	named := false
 	for _, gt := range provider.GPUTypesWithVRAMAtLeast(24) {
 		if strings.Contains(msg, string(gt)) {
@@ -92,7 +91,7 @@ func TestTemplateVRAMErrorMessageIsActionable(t *testing.T) {
 		t.Errorf("error %q names no compatible GPU type", msg)
 	}
 
-	// INFPRIV / T-lz9-01: the sentence is built from the canonical GPU table
+	// INFPRIV / the sentence is built from the canonical GPU table
 	// and the template id only — no upstream supplier may ever appear in it.
 	for _, prov := range []string{"podco", "vmco", "metalco", "marketco", "fixedimageco",
 		"vmimageco", "cloudvmco", "baremetalco", "startupvmco", "communitycloud", "templateonlyco"} {

@@ -33,7 +33,7 @@ func variantStub(name, upstreamGPUID string, price float64) *stubProvider {
 // each matched offering's provider-native GPU variant (UpstreamGPUID) into the
 // per-attempt ProvisionRequest — including across failover, where the fallback
 // candidate can be a different variant. This is the engine half of the
-// 2026-08-03 A100/us-west fix: without the forward, the adapter reverse-maps
+// variant-forwarding fix: without the forward, the adapter reverse-maps
 // the canonical type to a preferred variant the advertised DC may not stock and
 // every launch fails "no capacity" while the poller keeps advertising the row.
 func TestProvision_UpstreamGPUIDForwardedPerAttempt(t *testing.T) {
@@ -63,11 +63,11 @@ func TestProvision_UpstreamGPUIDForwardedPerAttempt(t *testing.T) {
 	}
 }
 
-// mcVariant builds one startupvmco A6000 4-GPU offering for a given native
+// planVariant builds one startupvmco A6000 4-GPU offering for a given native
 // product name. Every field except the product identity and its host specs is
 // shared, and the price is deliberately IDENTICAL across variants — that price
 // tie is what made the two products indistinguishable to a class-only pin.
-func mcVariant(productName string, vcpu, ramGB int) provider.GPUOffering {
+func planVariant(productName string, vcpu, ramGB int) provider.GPUOffering {
 	return provider.GPUOffering{
 		Provider:           "startupvmco",
 		GPUType:            provider.GPUTypeRTXA6000,
@@ -86,13 +86,13 @@ func mcVariant(productName string, vcpu, ramGB int) provider.GPUOffering {
 	}
 }
 
-// TestPlacement_PinnedProductIdentity_NoSiblingSubstitution — GPU-55, the
-// residual half of the 2026-08-14 startupvmco substitution (PR #634 fixed the
-// nondeterministic tie-break; this is the identity).
+// TestPlacement_PinnedProductIdentity_NoSiblingSubstitution — the identity
+// half of the sibling-substitution guard (the other half is the deterministic
+// tie-break).
 //
-// The customer's card advertised gpu_4x_A6000_high_perf (54 vCPU / 256 GB). By
-// launch time that product had drained and the adapter's dedup winner for the
-// same (type, count, region) was gpu_4x_a6000 (30 / 192) at the SAME price.
+// The customer's card advertises a6000-4x-large (48 vCPU / 256 GB). By
+// launch time that product has drained and the adapter's dedup winner for the
+// same (type, count, region) is a6000-4x (32 / 192) at the SAME price.
 // While the pin id hashed only class attributes the two products shared ONE id,
 // so the pin matched the sibling and the engine forwarded the SIBLING's
 // UpstreamGPUID — a same-price, lower-spec node, silently. Folding
@@ -100,8 +100,8 @@ func mcVariant(productName string, vcpu, ramGB int) provider.GPUOffering {
 // case fails EXPLICITLY (ErrOfferingUnavailable, which the API surfaces as a
 // 409 carrying live alternatives) instead of resolving wrong.
 func TestPlacement_PinnedProductIdentity_NoSiblingSubstitution(t *testing.T) {
-	advertised := mcVariant("gpu_4x_A6000_high_perf", 54, 256)
-	sibling := mcVariant("gpu_4x_a6000", 30, 192)
+	advertised := planVariant("a6000-4x-large", 48, 256)
+	sibling := planVariant("a6000-4x", 32, 192)
 
 	pin := pinFor(advertised, "startupvmco")
 	if pin == pinFor(sibling, "startupvmco") {
@@ -127,7 +127,7 @@ func TestPlacement_PinnedProductIdentity_NoSiblingSubstitution(t *testing.T) {
 	if len(candidates) != 0 {
 		t.Errorf("got %d candidates for a drained pinned product, want 0 (any candidate here is a silent substitution)", len(candidates))
 	}
-	// T-63-04: the failure must not leak provider identity.
+	// The failure must not leak provider identity.
 	for _, name := range []string{"startupvmco", "podco", "vultr", "templateonlyco"} {
 		if strings.Contains(strings.ToLower(err.Error()), name) {
 			t.Errorf("placement error leaks provider name %q: %v", name, err)
@@ -148,11 +148,11 @@ func TestPlacement_PinnedProductIdentity_NoSiblingSubstitution(t *testing.T) {
 	if len(live) != 1 {
 		t.Fatalf("a pin must narrow to exactly one candidate, got %d", len(live))
 	}
-	if got := live[0].Offering.UpstreamGPUID; got != "gpu_4x_A6000_high_perf" {
-		t.Errorf("pin resolved to product %q, want the advertised gpu_4x_A6000_high_perf", got)
+	if got := live[0].Offering.UpstreamGPUID; got != "a6000-4x-large" {
+		t.Errorf("pin resolved to product %q, want the advertised a6000-4x-large", got)
 	}
-	if live[0].Offering.CPUCores != 54 || live[0].Offering.RAMGB != 256 {
-		t.Errorf("pin resolved to %d vCPU / %d GB, want the advertised 54 / 256", live[0].Offering.CPUCores, live[0].Offering.RAMGB)
+	if live[0].Offering.CPUCores != 48 || live[0].Offering.RAMGB != 256 {
+		t.Errorf("pin resolved to %d vCPU / %d GB, want the advertised 48 / 256", live[0].Offering.CPUCores, live[0].Offering.RAMGB)
 	}
 
 	// Legacy safety: an unpinned request is untouched by the seed change — both

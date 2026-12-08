@@ -21,8 +21,8 @@ type InstanceEvent struct {
 	// row cannot express.
 	//
 	// This list is not documentation-only: an event_type outside the constraint
-	// fails every INSERT with SQLSTATE 23514, and callers only log that error
-	// (that was GPU-50). instance_events_constraint_test.go cross-checks every
+	// fails every INSERT with SQLSTATE 23514, and callers only log that error.
+	// instance_events_constraint_test.go cross-checks every
 	// EventType literal under internal/ against the newest migration's value
 	// list, so a new type cannot ship without its migration.
 	EventType string          `json:"event_type"`

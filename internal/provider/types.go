@@ -114,8 +114,8 @@ type GPUOffering struct {
 	// availability.ToAvailableOffering as the honest AvgUptimePct. omitempty
 	// keeps it absent from every provider that doesn't measure it, and the
 	// value is a bare number that carries no supplier or machine identity
-	// (TestPrivacyCIGuard stays green, T-60-14). Display metadata only: it
-	// must never enter any poll/ranking/selection path (D-60-04).
+	// (TestPrivacyCIGuard stays green). Display metadata only: it
+	// must never enter any poll/ranking/selection path.
 	ReliabilityScore *float64 `json:"reliability_score,omitempty"`
 	// CapacityClass is the offering's per-OFFERING secure/community
 	// classification (CapacityClassSecure | CapacityClassCommunity), for
@@ -143,7 +143,7 @@ type GPUOffering struct {
 	// SXM4 → a100_80gb), and the variants are stocked independently — so a
 	// launch that reverse-maps the canonical type can request a variant the
 	// advertised datacenter does not stock and fail "no capacity" forever
-	// (the 2026-08-03 A100/us-west incident). Carrying the native id lets the
+	// (e.g. an A100 variant in one region). Carrying the native id lets the
 	// engine launch exactly the variant whose stock was advertised. Empty for
 	// adapters whose catalog has no variant ambiguity — the adapter's own
 	// reverse mapping remains the fallback. Server-side only: this field is
@@ -197,7 +197,7 @@ type ProvisionRequest struct {
 	// DatacenterLocation is the provider-specific datacenter id (e.g., "US-TX-3")
 	// that the engine passes through from a matched GPUOffering. Optional — empty
 	// means "any DC", preserving backward compatibility.
-	// REGION-02: enables pinning an instance to a specific datacenter.
+	// Enables pinning an instance to a specific datacenter.
 	DatacenterLocation string   `json:"datacenter_location,omitempty"`
 	SSHPublicKeys      []string `json:"ssh_public_keys"`
 	DockerImage        string   `json:"docker_image,omitempty"`
@@ -206,8 +206,8 @@ type ProvisionRequest struct {
 	StartupScript      string   `json:"startup_script,omitempty"`
 	BidPricePerGPU     float64  `json:"bid_price_per_gpu,omitempty"` // spot bid price (provider's raw price, pre-markup)
 	// Ports, Env, and ContainerDiskGB carry a deployable-application template's
-	// provisioning shape (TMPL-06). They are populated by the catalog → engine
-	// (Plan 06) and rendered into the provider's create call. All optional —
+	// provisioning shape. They are populated by the catalog → engine
+	// and rendered into the provider's create call. All optional —
 	// empty preserves the raw-instance behavior (SSH-only port, default disk).
 	// ContainerDiskGB is also the general instance-disk request: the engine
 	// fills it from LAUNCH_DEFAULT_DISK_GB on every launch, so adapters that
@@ -218,9 +218,9 @@ type ProvisionRequest struct {
 	Env             []EnvVar `json:"env,omitempty"`
 	ContainerDiskGB int      `json:"container_disk_gb,omitempty"`
 	// FRPRemotePort is the engine-allocated FRP remote port for this instance
-	// (additive per research A3). ONLY the community adapter reads it — it persists
+	// (additive). ONLY the community adapter reads it — it persists
 	// the port at claim time so GetStatus/Terminate can dial the customer-facing
-	// FRP endpoint for restart-durable independent confirmation (D-59-01). Every
+	// FRP endpoint for restart-durable independent confirmation. Every
 	// other adapter ignores the field, so zero is a no-op and behavior is
 	// unchanged for every other provider.
 	FRPRemotePort int `json:"frp_remote_port,omitempty"`
@@ -239,15 +239,15 @@ type ProvisionRequest struct {
 	// GPU. Empty preserves each adapter's legacy reverse-map behavior.
 	UpstreamGPUID string `json:"upstream_gpu_id,omitempty"`
 	// PinnedImageRef is the server-controlled, digest-pinned container image
-	// (contains "@sha256:") resolved from the GPU.ai manifest for this GPU
-	// (Phase 63, D-63-07). It is NEVER derived from customer input (V5 / T-63-02
+	// (contains "@sha256:") resolved from the GPU.ai manifest for this GPU.
+	// It is NEVER derived from customer input (a guard against
 	// supply-chain tamper): when non-empty it MUST override DockerImage so a
 	// container-native provider launches exactly the certified image and cannot
 	// be tricked into booting a customer-supplied one. Empty = no manifest pin;
 	// the adapter keeps its existing DockerImage/default behavior unchanged.
 	PinnedImageRef string `json:"pinned_image_ref,omitempty"`
 	// RegistryAuth carries the decrypted private-registry login for a
-	// customer-image launch (Phase 2). NEVER serialized (json:"-") and never
+	// customer-image launch. NEVER serialized (json:"-") and never
 	// logged. nil for public images and every non-custom-image launch —
 	// adapters that don't read it are byte-for-byte unchanged.
 	RegistryAuth *RegistryAuth `json:"-"`
@@ -255,7 +255,7 @@ type ProvisionRequest struct {
 	// OSImage is the provider-NATIVE boot image slug/alias/display name for a
 	// raw_vm:<os> launch (the OS picker), resolved SERVER-SIDE by the engine
 	// from the manifest's vm_images map — never customer input (the customer
-	// sends only our os id; V5). Empty keeps each adapter's default boot image,
+	// sends only our os id). Empty keeps each adapter's default boot image,
 	// so every existing path is byte-for-byte unchanged. Only VM adapters read
 	// it; container-native adapters ignore it.
 	OSImage string `json:"os_image,omitempty"`
@@ -268,8 +268,8 @@ type ProvisionRequest struct {
 	// Without a floor, marketplace-style upstreams treat the advertised figure
 	// as an observation, not a contract: a catalog RAM figure resolved as a
 	// cross-DC minimum across configs, with launches placed on any host carrying
-	// the GPU, let a card advertising 258GB deliver 125GB and OOM-kill the job
-	// (2026-08-07). Adapters whose RAM comes from a named
+	// the GPU, lets a card deliver a fraction of the RAM it advertises and
+	// OOM-kill the job. Adapters whose RAM comes from a named
 	// flavor/plan that the launch then requests by id already guarantee the spec
 	// structurally and ignore these fields; zero is a no-op everywhere, so every
 	// pre-existing caller is byte-for-byte unchanged.
@@ -279,15 +279,14 @@ type ProvisionRequest struct {
 	// the engine sets it (to the resolved instance disk) only when the customer
 	// sent disk_gb, and adapters with per-host placement must skip hosts whose
 	// storage cannot fit it. It exists because "accept and clamp" is a real
-	// upstream behavior, not a hypothetical: a marketplace upstream accepted a
-	// create whose disk exceeded the host's capacity, billed the requested size,
-	// and silently capped the container at what the host had (2026-08-11 prod
-	// battery, --disk 150 on a 134GB host). Unlike ContainerDiskGB — which is filled on EVERY launch
+	// upstream behavior, not a hypothetical: a marketplace upstream can accept a
+	// create whose disk exceeds the host's capacity, bill the requested size,
+	// and silently cap the container at what the host has.
+	// Unlike ContainerDiskGB — which is filled on EVERY launch
 	// and is a payload, not a constraint — this field is a placement predicate.
 	// Zero (every default launch, every non-reading adapter) is a no-op for
 	// THIS field; an adapter may still independently floor placement on the
-	// disk its create will request, so default launches are floored too
-	// (GPU-73).
+	// disk its create will request, so default launches are floored too.
 	MinDiskGB int `json:"min_disk_gb,omitempty"`
 	// MinCUDA is the CUDA version the image being launched requires (the
 	// template catalog's min_cuda, read from the image's own
@@ -297,8 +296,8 @@ type ProvisionRequest struct {
 	// pool, not a promise about any one image — a host can clear that baseline
 	// and still be too old for the image that lands on it, in which case the
 	// container refuses to start with "the NVIDIA driver on your system is too
-	// old" and which host you drew decides whether your launch works
-	// (GPU-111/GPU-112). Zero (every non-template launch, every adapter that
+	// old" and which host you drew decides whether your launch works.
+	// Zero (every non-template launch, every adapter that
 	// does not read it) is a no-op, so existing behavior is unchanged.
 	//
 	// It matters for adapters whose hosts are a heterogeneous marketplace,
@@ -319,7 +318,7 @@ type ProvisionRequest struct {
 	// catalog row is a QUOTE, not a booking: on per-machine marketplace supply
 	// the adapter re-searches at accept time and the ask that anchored the row
 	// is routinely gone, so cheapest-available can land far above the price the
-	// customer was shown (live: +109% on a 3090, 2026-08-13). Retail is fixed
+	// customer was shown (more than double is possible). Retail is fixed
 	// from the catalog row, so every dollar of that drift comes out of margin.
 	//
 	// An adapter that honors it MUST refuse to accept an offer above the
@@ -353,7 +352,7 @@ type Port struct {
 }
 
 // RegistryAuth is a private-registry login for a CUSTOMER-image launch
-// (custom images Phase 2), decrypted just-in-time by the create handler.
+// (private custom images), decrypted just-in-time by the create handler.
 // Password is a live secret: the struct is excluded from JSON serialization
 // entirely (`json:"-"` on the ProvisionRequest field) and must never be
 // logged; adapters map it to their provider's native mechanism (for
@@ -365,7 +364,7 @@ type RegistryAuth struct {
 }
 
 // EnvVar is an environment variable injected into the provisioned container.
-// Secret drives downstream log/metadata scrubbing (TMPL-13): Secret==true
+// Secret drives downstream log/metadata scrubbing: Secret==true
 // values (e.g. HF tokens, generated app basic-auth) are redacted before any
 // persistence or log line.
 type EnvVar struct {
@@ -424,7 +423,7 @@ type InstanceStatus struct {
 // It structurally excludes all upstream provider details (defense by omission).
 // If a field does not exist here, it can never leak via json.Marshal.
 //
-// ReservationID (Plan 30-06) surfaces the **contract_id** of the reservation
+// ReservationID surfaces the **contract_id** of the reservation
 // this instance is bound to, or nil for on-demand / spot. The frontend uses
 // this to render the reserved badge and to suppress per-second cost copy in
 // favor of "Included in reservation". Capacity_id is an internal sharding
@@ -448,7 +447,7 @@ type CustomerInstance struct {
 // Only used by provisioning engine and DB layer -- never serialized to customers.
 //
 // ReservationContractID is populated at read-time via a JOIN through
-// reservation_capacity (Plan 30-06). It is exported only so the DB layer can
+// reservation_capacity. It is exported only so the DB layer can
 // scan into it directly, but the struct itself is internal-only — it has no
 // json tags, so nothing here leaks through the public API surface. The
 // customer-facing view is CustomerInstance.ReservationID, populated by
@@ -475,7 +474,7 @@ type Instance struct {
 
 // ToCustomer converts an internal Instance to a customer-safe representation.
 // Upstream provider, ID, and IP are structurally absent from the result.
-// ReservationContractID is surfaced as ReservationID (Plan 30-06) — the
+// ReservationContractID is surfaced as ReservationID — the
 // customer is told which reservation contract their instance belongs to, not
 // which capacity slot (an internal sharding detail).
 func (i *Instance) ToCustomer() CustomerInstance {

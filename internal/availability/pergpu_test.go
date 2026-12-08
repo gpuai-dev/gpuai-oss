@@ -15,13 +15,13 @@ func TestPerGPUHourly(t *testing.T) {
 		wantEffective int
 	}{
 		{
-			// The b300 case from production: a $50.62 whole-node 8-GPU rate was
-			// compared against AWS's $17.80 per-GPU quote and rendered as "184%
-			// more expensive". Per GPU we are $6.3275 — roughly 64% cheaper.
-			name:          "b300 8-GPU node, the production case",
-			nodePrice:     50.62,
+			// The case the helper exists for: a whole-node 8-GPU rate must
+			// be divided before it is set beside a per-GPU quote, and the
+			// result keeps its sub-cent digits.
+			name:          "8-GPU node divides to an unrounded per-GPU rate",
+			nodePrice:     40.02,
 			gpuCount:      8,
-			wantPerGPU:    6.3275,
+			wantPerGPU:    5.0025,
 			wantEffective: 8,
 		},
 		{

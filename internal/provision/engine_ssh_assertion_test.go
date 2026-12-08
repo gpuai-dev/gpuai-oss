@@ -13,7 +13,7 @@ import (
 	"github.com/gpuai-dev/gpuai-oss/internal/provider"
 )
 
-// Plan 30-08 Task 1 — SSH cross-org assertion in Engine.Provision.
+// SSH cross-org assertion in Engine.Provision.
 //
 // Background: SSH keys are org-scoped (migration v5 added ssh_keys.org_id NOT NULL
 // FK to organizations). The engine's Provision path already auto-includes only

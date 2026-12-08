@@ -4,9 +4,6 @@
 // and middleware here MUST NOT depend on Clerk session context, dashboard
 // types, or any internal/api exports. The TestNoInternalAPIImports test in
 // banned_imports_test.go enforces this at CI time.
-//
-// See .planning/phases/18-public-developer-api-v1/18-RESEARCH.md for the
-// architecture rationale (Pitfall 1) and full package layout.
 package public
 
 import (
@@ -49,20 +46,20 @@ type PublicDeps struct {
 	Providers  *provider.Registry
 	Logger     *slog.Logger
 
-	// TemplateCatalog backs the GET /v1/templates surface (Phase 31, TMPL-02).
+	// TemplateCatalog backs the GET /v1/templates surface.
 	// Held as the read-only interface (forward-compat for a future DB-backed
 	// swap); the concrete *tmplcatalog.Catalog satisfies it. cmd/gpuctl injects
 	// the boot-loaded catalog via api.ServerDeps → this field.
 	TemplateCatalog tmplcatalog.TemplateCatalog
 
-	// RegistryChecker backs the custom-image pre-flight (Phase 1) in
+	// RegistryChecker backs the custom-image pre-flight in
 	// handleCreateInstance. nil => the accessor falls back to a lazily built
 	// production checker, so cmd/gpuctl needs no wiring; tests inject a
 	// checker pointed at an httptest registry to keep handler tests offline.
 	RegistryChecker *registrycheck.Checker
 
-	// RegistryCredSealer seals/opens private-registry passwords (Phase 2,
-	// REGISTRY_CREDENTIALS_KEY). nil or disabled => the registry-credential
+	// RegistryCredSealer seals/opens private-registry passwords
+	// (REGISTRY_CREDENTIALS_KEY). nil or disabled => the registry-credential
 	// endpoints answer 503 and instance launches refuse
 	// registry_credential_id — the feature is dark until the environment
 	// carries the key.
@@ -100,14 +97,14 @@ type PublicDeps struct {
 	// consumed by the auth chain (chain.go → ApiKeyAuthMiddleware). nil in
 	// production — the chain falls through to deps.DB, which already
 	// implements ApiKeyLookup, so production auth stays fail-closed and
-	// byte-identical. Populated via PublicDepsWithAPIKeyLookup (BLOCK-08).
+	// byte-identical. Populated via PublicDepsWithAPIKeyLookup.
 	// Kept unexported so production code cannot accidentally inject a stub
 	// that would bypass the real DB-backed key validation.
 	apiKeyLookup ApiKeyLookup
 
 	// auditStore is the test-only override for the audit-log write seam
-	// consumed by handlers_instances.go's terminate audit emit (Phase 39
-	// Plan 05, SEC-09). nil in production — the handler falls through to
+	// consumed by handlers_instances.go's terminate audit emit.
+	// nil in production — the handler falls through to
 	// deps.DB which already implements auditStore via CreateAuditEntry.
 	// Populated via PublicDepsWithAuditStore.
 	auditStore auditStore
@@ -153,7 +150,7 @@ func PublicDepsWithEngineRunner(deps PublicDeps, runner engineRunner) PublicDeps
 
 // PublicDepsWithAPIKeyLookup returns a copy of deps wired with a custom
 // API-key resolver. Same test-only contract as the other PublicDepsWith*
-// helpers — the CLI<->API integration harness (cmd/gpu, BLOCK-08) injects a
+// helpers — the CLI<->API integration harness (cmd/gpu) injects a
 // stub so the REAL ApiKeyAuthMiddleware accepts a fixed test key without a
 // live Postgres, exercising the full chainWrite middleware stack end-to-end.
 //
@@ -161,14 +158,14 @@ func PublicDepsWithEngineRunner(deps PublicDeps, runner engineRunner) PublicDeps
 // ApiKeyLookup and is wired automatically via resolveAPIKeyLookup() when DB is
 // set. With no lookup injected, auth behaves byte-identically to today (same
 // DB lookup, same fail-closed reject on a missing/invalid/revoked key), so
-// this seam does NOT regress the BLOCK-05 fail-closed-auth hardening.
+// this seam does NOT regress the fail-closed-auth hardening.
 func PublicDepsWithAPIKeyLookup(deps PublicDeps, lookup ApiKeyLookup) PublicDeps {
 	deps.apiKeyLookup = lookup
 	return deps
 }
 
 // PublicDepsWithAuditStore returns a copy of deps wired with a custom
-// audit-log writer (Phase 39 Plan 05, SEC-09). Same test-only contract as
+// audit-log writer. Same test-only contract as
 // the other PublicDepsWith* helpers — tests inject a capturing stub so the
 // public-surface instance.terminated emit can be asserted without Postgres.
 // Production callers MUST NOT use this seam — *db.Pool already implements

@@ -10,15 +10,15 @@ import (
 )
 
 // events_rescued_db_test.go covers the v87 'rescued' instance_events value
-// (GPU-89) against a REAL Postgres, because the two facts worth proving both
+// against a REAL Postgres, because the two facts worth proving both
 // live in the schema:
 //
 //  1. the CHECK constraint accepts 'rescued' after v87 AND still rejects an
-//     unlisted type — the GPU-50 gotcha was a migration that widened a value
-//     list so far it stopped constraining anything, so "the insert worked" is
+//     unlisted type — a migration can widen a value
+//     list so far it stops constraining anything, so "the insert worked" is
 //     only half the assertion;
-//  2. the org-scoped catch-up read hides 'rescued' while the admin per-instance
-//     read shows it (T-q89-01) — a filter that exists only in Go source is not
+//  2. the org-scoped catch-up read hides 'rescued' while the operator per-instance
+//     read shows it — a filter that exists only in Go source is not
 //     evidence; this runs the actual query.
 //
 // Skips cleanly when DATABASE_TEST_URL is unset (CI sets it).

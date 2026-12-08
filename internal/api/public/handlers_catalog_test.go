@@ -19,7 +19,7 @@ import (
 // catalogTestRedis returns a connected Redis client gated by REDIS_TEST_URL,
 // matching the rate-limit test pattern (newTestRedis in
 // middleware_ratelimit_test.go). Tests skip cleanly in environments without
-// Redis (CI service container is configured by Plan 18-03).
+// Redis (CI provides one as a service container).
 func catalogTestRedis(t *testing.T) *redis.Client {
 	t.Helper()
 	url := os.Getenv("REDIS_TEST_URL")
@@ -87,7 +87,7 @@ func sampleOfferings() []availability.AvailableOffering {
 	}
 }
 
-// TestKnownGPUModels — issue #99: the set used to validate gpu_type at create
+// TestKnownGPUModels — the set used to validate gpu_type at create
 // time is exactly the gpu_models currently in the cache (the same source as
 // GET /v1/gpu-types). Listed models are present (deduped); a never-offered
 // value is absent.
@@ -172,8 +172,7 @@ func TestHandleListGPUTypes_DedupesByType(t *testing.T) {
 // TestHandleListGPUTypes_VRAMIsMinAcrossSightings — a model whose sightings
 // disagree on VRAM (v100: 16GB silicon from one feed vs 32GB from another)
 // must advertise the minimum, regardless of snapshot order. First-sighting
-// flapped 16↔32 with iteration order and over-promised against 16GB launches
-// (2026-08-12 support ticket).
+// flaps 16↔32 with iteration order and over-promises against 16GB launches.
 func TestHandleListGPUTypes_VRAMIsMinAcrossSightings(t *testing.T) {
 	for name, off := range map[string][]availability.AvailableOffering{
 		"high first": {
@@ -396,7 +395,7 @@ func listPricing(t *testing.T, deps PublicDeps, target string) Page[Pricing] {
 }
 
 // TestHandleListPricing_MergesIdenticalOffers reproduces the duplicate-row
-// bug from the 2026-06-10 API review: three upstream offerings identical in
+// bug: three upstream offerings identical in
 // every customer-visible field (a100_80gb / us-east / on_demand / 1.58)
 // rendered as three identical rows. They must merge into ONE row with
 // availability summed.
@@ -415,7 +414,7 @@ func TestHandleListPricing_MergesIdenticalOffers(t *testing.T) {
 	}
 }
 
-// TestHandleListPricing_AggregatesByCheapestPrice — issue #102: offers with the
+// TestHandleListPricing_AggregatesByCheapestPrice — offers with the
 // same (gpu_type, gpu_count, region, tier, boot class) but DIFFERENT prices
 // collapse to one row (cheapest wins, availability summed) instead of surfacing
 // as indistinguishable duplicate rows. A $0 dedicated-style sibling must not win
@@ -429,7 +428,7 @@ func TestHandleListPricing_AggregatesByCheapestPrice(t *testing.T) {
 	})
 	page := listPricing(t, PublicDeps{AvailCache: cache}, "/v1/pricing")
 
-	// #102 invariant: no two rows share (gpu_type, gpu_count, region, tier,
+	// Invariant: no two rows share (gpu_type, gpu_count, region, tier,
 	// instant_boot).
 	type k struct {
 		typ, region, tier string
@@ -462,8 +461,8 @@ func TestHandleListPricing_AggregatesByCheapestPrice(t *testing.T) {
 }
 
 // TestHandleListPricing_GPUCountSeparatesNodeConfigs verifies multi-GPU node
-// configs stay distinct rows and surface gpu_count — the "wild price spread"
-// from the review ($11.94 next to $1.47 for a100_80gb) was an 8-GPU node
+// configs stay distinct rows and surface gpu_count — a "wild price spread"
+// ($11.94 next to $1.47 for a100_80gb) is an 8-GPU node
 // price rendered without its count.
 func TestHandleListPricing_GPUCountSeparatesNodeConfigs(t *testing.T) {
 	cache := catalogTestCache(t, []availability.AvailableOffering{
@@ -597,8 +596,8 @@ func TestHandleListPricing_CertifiedImageFilter(t *testing.T) {
 	}
 }
 
-// TestHandleListPricing_InvalidFilterValues: both new filters are strict enums
-// (T-q82-01). A typo must be a loud 400, never a silently-empty page that reads
+// TestHandleListPricing_InvalidFilterValues: both new filters are strict enums.
+// A typo must be a loud 400, never a silently-empty page that reads
 // as "no such capacity exists". The broken cache doubles as the assertion that
 // validation runs BEFORE the cache read — a 503 here would mean it doesn't.
 func TestHandleListPricing_InvalidFilterValues(t *testing.T) {
@@ -627,7 +626,7 @@ func TestHandleListPricing_InvalidFilterValues(t *testing.T) {
 // full-identity key, walking the cursor must yield every row exactly once.
 func TestHandleListPricing_CursorPaginationLossless(t *testing.T) {
 	// 5 rows that ALL share (gpu_type, region, tier) — worst case for the old
-	// key. Post-#102 price no longer distinguishes rows (same-SKU price variants
+	// key. Price no longer distinguishes rows (same-SKU price variants
 	// merge), so the two gpu_count=1 rows are split by instant_boot instead; the
 	// rest are distinct by gpu_count. Five distinct rows under the aggregation key
 	// keep this a real pagination-losslessness test.
@@ -661,7 +660,7 @@ func TestHandleListPricing_CursorPaginationLossless(t *testing.T) {
 	}
 }
 
-// TestHandleListPricing_CommunityBadge is the public-API half of the Pitfall-1
+// TestHandleListPricing_CommunityBadge is the public-API half of the community-badge
 // guard: a community and a datacenter offering identical in every other
 // aggregation-key field must surface as TWO distinct rows (community joins
 // offerKey), and the community row marshals "community":true. If community were
@@ -706,10 +705,9 @@ func TestHandleListPricing_CommunityBadge(t *testing.T) {
 	}
 }
 
-// certifiedPricingRow mirrors the Phase 63 /v1/pricing row surface Plan 03 will
-// add to public.Pricing. Decoding the live response into THIS local struct lets
-// the Wave 0 contract test compile against today's field-less Pricing while
-// still asserting the new wire fields — it stays RED until Plan 03 emits them.
+// certifiedPricingRow mirrors the certified-image fields of the /v1/pricing
+// row. Decoding the live response into THIS local struct lets the contract
+// test assert the wire fields independently of public.Pricing.
 type certifiedPricingRow struct {
 	GPUType        string `json:"gpu_type"`
 	CertifiedImage bool   `json:"certified_image"`
@@ -724,15 +722,15 @@ type certifiedPricingRow struct {
 	} `json:"environment,omitempty"`
 }
 
-// TestCatalogCertifiedFields is the Wave 0 (Plan 01) RED contract for the
-// Phase 63 catalog surface. Two invariants, both failing until Plan 03:
+// TestCatalogCertifiedFields is the contract for the certified-image
+// catalog surface. Two invariants:
 //
 //  1. certified_image + deployment_type join the aggregation key — two
 //     offerings identical in every legacy field but differing in those two
-//     must surface as TWO rows (today's offerKey collapses them to one).
+//     must surface as TWO rows (never collapsed to one).
 //  2. Each row carries certified_image, deployment_type, and a non-empty
-//     offering_id (D-63-08); certified-capable rows publish the digest-pinned
-//     environment contract (D-63-07). All server-derived — never customer input.
+//     offering_id; certified-capable rows publish the digest-pinned
+//     environment contract. All server-derived — never customer input.
 func TestCatalogCertifiedFields(t *testing.T) {
 	cache := catalogTestCache(t, []availability.AvailableOffering{
 		// certified-capable VM offering (normalized to the GPU.ai Certified Image).
@@ -781,7 +779,7 @@ func TestCatalogCertifiedFields(t *testing.T) {
 	// Invariant 2: every row carries the new descriptors.
 	for _, row := range page.Data {
 		if row.OfferingID == "" {
-			t.Errorf("row %+v missing offering_id (D-63-08 pin target)", row)
+			t.Errorf("row %+v missing offering_id (pin target)", row)
 		}
 		if row.DeploymentType != "vm" && row.DeploymentType != "container" {
 			t.Errorf("row %+v deployment_type = %q, want vm|container", row, row.DeploymentType)
@@ -796,7 +794,7 @@ func TestCatalogCertifiedFields(t *testing.T) {
 
 	// Certified-capable row publishes the digest-pinned environment contract.
 	if certified.Environment == nil {
-		t.Fatalf("certified row missing environment contract (D-63-07)")
+		t.Fatalf("certified row missing environment contract")
 	}
 	if !strings.Contains(certified.Environment.ImageDigest, "@sha256:") {
 		t.Errorf("environment image_digest = %q, want a digest-pinned ref containing @sha256:", certified.Environment.ImageDigest)
@@ -893,8 +891,8 @@ func TestHandleListGPUTypes_HardwareSpecs(t *testing.T) {
 	}
 }
 
-// TestHandleListGPUTypes_NormalizationComposesWithMin is the 2026-08-12 support
-// ticket end to end, through BOTH layers: raw upstream figures go through the
+// TestHandleListGPUTypes_NormalizationComposesWithMin covers the VRAM
+// mismatch end to end, through BOTH layers: raw upstream figures go through the
 // availability seam's nameplate normalization, then the type-level minimum.
 // A fleet mixing 16GB and 32GB V100 silicon must card at 16 — the figure every
 // launch can honor — while an L4 whose only sighting measures 22 must card at

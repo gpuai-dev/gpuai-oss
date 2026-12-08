@@ -1,4 +1,4 @@
-// Stage-0 bootstrap fetch tests. Mirrors handlers_internal_telemetry_test.go:
+// Bootstrap fetch tests. Mirrors handlers_internal_telemetry_test.go:
 // a fake bootstrapFetchStore lets the fetch be asserted without a live
 // Postgres. The per-instance token auth (InstanceTokenAuth) is exercised in
 // the middleware tests; this file asserts the handler serves the staged

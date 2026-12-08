@@ -21,7 +21,7 @@ import (
 	tmplcatalog "github.com/gpuai-dev/gpuai-oss/internal/template/catalog"
 )
 
-// Instance is the public-API instance response shape (PRIV-08).
+// Instance is the public-API instance response shape.
 //
 // Privacy contract: this struct intentionally OMITS upstream_provider,
 // upstream_id, upstream_ip, hostname, internal_token, wg_*, and
@@ -46,18 +46,18 @@ type Instance struct {
 	Connection   *ConnectionInfo `json:"connection,omitempty"`
 	// TemplateID is the operator-curated deployable-template id (e.g. "comfyui");
 	// present only for template deploys (migration v20). Non-sensitive — NOT a
-	// provider/image identifier (TMPL-13 keeps image/start_command off the wire).
+	// provider/image identifier (keeps image/start_command off the wire).
 	TemplateID *string `json:"template_id,omitempty"`
 	// Image is the CUSTOMER's own image reference for a custom-image launch
 	// (schema v89), digest-pinned at pre-flight. Present only when the
 	// customer supplied it — template/certified launches keep their images
-	// server-internal (TMPL-13), so this echoes customer input, nothing more.
+	// server-internal, so this echoes customer input, nothing more.
 	Image *string `json:"image,omitempty"`
 	// DiskGB is the instance filesystem size, in GB, the platform configured for
 	// this launch (schema v70). Present only where WE set the disk (the winning
 	// provider honors a configured size); absent means provider-determined — the
 	// machine's own flavor disk — never fabricated. A plain integer carrying no
-	// provider identity, so it survives the PRIV-08 strip.
+	// provider identity, so it survives the privacy strip.
 	DiskGB *int `json:"disk_gb,omitempty"`
 	// StatusReason explains WHY an instance is in the error state, in
 	// platform-side wording ("provisioning stalled: …", "provisioning
@@ -69,16 +69,16 @@ type Instance struct {
 	ReadyAt      *time.Time `json:"ready_at,omitempty"`
 	TerminatedAt *time.Time `json:"terminated_at,omitempty"`
 	// LastReachableAt is the last time the platform's tunnel probe confirmed
-	// the SSH path to this instance end-to-end (GPU-49). Absent means not yet
+	// the SSH path to this instance end-to-end. Absent means not yet
 	// probed — a fresh instance, or one with no tunnel — never "unreachable".
 	//
 	// Useful for the case a status field cannot express: an instance whose
 	// status is still "running" but whose last_reachable_at has stopped
 	// advancing is one whose SSH has died even though the machine is up.
-	// Carries no provider identity, so it survives the PRIV-08 strip.
+	// Carries no provider identity, so it survives the privacy strip.
 	LastReachableAt *time.Time `json:"last_reachable_at,omitempty"`
 	// AutoTerminateHours is the per-instance runtime bound this instance was
-	// launched with (schema v92, GPU-60) — the customer's own request, echoed
+	// launched with (schema v92) — the customer's own request, echoed
 	// back. Absent means the instance runs until something stops it. It stays
 	// present after the platform acts on it, so a terminated instance still
 	// answers "why did this stop?" alongside status_reason.
@@ -89,17 +89,17 @@ type Instance struct {
 	// requested, when the instance is not running yet, or once the platform has
 	// begun acting on an elapsed bound — a deadline that is no longer in the
 	// future is not advertised as one. A plain timestamp carrying no provider
-	// identity, so it survives the PRIV-08 strip.
+	// identity, so it survives the privacy strip.
 	AutoTerminateAt *time.Time `json:"auto_terminate_at,omitempty"`
 	// UnreachableSince is the start of the CONFIRMED tunnel outage this
-	// instance is currently in (GPU-77) — present exactly when Status is
+	// instance is currently in — present exactly when Status is
 	// "unreachable", absent otherwise. It is the timestamp the platform
 	// auto-credits the dead window from, so a customer can reconcile the
 	// ledger row against it.
 	//
 	// Distinct from LastReachableAt: that one is the last GOOD probe and is
 	// present on healthy instances too. Carries no provider identity, so it
-	// survives the PRIV-08 strip.
+	// survives the privacy strip.
 	UnreachableSince *time.Time `json:"unreachable_since,omitempty"`
 }
 
@@ -115,13 +115,13 @@ type ConnectionInfo struct {
 	Port       int    `json:"port"`
 	SSHCommand string `json:"ssh_command"`
 	// AppURL is the HTTPS URL of a deployed application template, surfaced only
-	// on running template instances (Phase 31, TMPL-11). Derived purely from the
+	// on running template instances. Derived purely from the
 	// instance id + Config.AppsHost (https://<id>.<AppsHost>) — never stored.
 	// Empty/omitted for raw instances.
 	AppURL string `json:"app_url,omitempty"`
 	// AppUser / AppPassword are the app URL's HTTP Basic Auth login (schema
-	// v74, revising D6 surface-once). AppUser is surfaced on every org-scoped
-	// read for the instance's lifetime; AppPassword is OPT-IN (GPU-59) —
+	// v74). AppUser is surfaced on every org-scoped
+	// read for the instance's lifetime; AppPassword is OPT-IN —
 	// returned only on GET /v1/instances/{id}?include=credentials so bare
 	// reads can be pasted into logs/transcripts without leaking the secret.
 	// The list endpoint and operation results never return it. Both fields
@@ -159,7 +159,7 @@ type CreateInstanceRequest struct {
 	MaxPricePerHour *float64 `json:"max_price_per_hour,omitempty"`
 
 	// ViewedPricePerHour is the retail $/hr the caller DISPLAYED to its user
-	// before launching (GPU-78). A catalog row is a quote, not a booking: by
+	// before launching. A catalog row is a quote, not a booking: by
 	// launch time the marketplace may have repriced, and pinning an offering
 	// fixes WHERE we place but carries no price. Send this and a re-quote more
 	// than a cent above it fails with price_changed carrying the new price,
@@ -171,20 +171,20 @@ type CreateInstanceRequest struct {
 	// worst a wrong value can do is refuse your own launch.
 	ViewedPricePerHour *float64 `json:"viewed_price_per_hour,omitempty"`
 
-	// TemplateID + Env drive a deployable-template deploy (Phase 31, TMPL-07).
+	// TemplateID + Env drive a deployable-template deploy.
 	// When TemplateID is set, gpu_type MAY be omitted — the engine auto-selects
 	// the cheapest eligible GPU for the template's resource floor. Env carries
 	// per-deploy overrides; only keys the template marks user_overridable are
 	// accepted (others 422), and secret values are REDACTED from the operation
-	// metadata snapshot (TMPL-13). Spec-allowlist validation lives in
+	// metadata snapshot. Spec-allowlist validation lives in
 	// handleCreateInstance (it needs the catalog), NOT in Validate().
 	TemplateID *string           `json:"template_id,omitempty"`
 	Env        map[string]string `json:"env,omitempty"`
 
-	// Image launches the instance from a CUSTOMER-supplied container image
-	// (custom-images Phase 1), e.g. "pytorch/pytorch:2.4.1-cuda12.4-cudnn9-devel"
+	// Image launches the instance from a CUSTOMER-supplied container image,
+	// e.g. "pytorch/pytorch:2.4.1-cuda12.4-cudnn9-devel"
 	// or "ghcr.io/acme/trainer:v1". The image must be publicly pullable
-	// (private registries come with Phase 2) and linux/amd64; both are
+	// (or come with a registry_credential_id) and linux/amd64; both are
 	// verified synchronously by a registry pre-flight before the operation is
 	// created, and the launch is digest-pinned to exactly the manifest that
 	// pre-flight saw. Mutually exclusive with template_id and environment
@@ -195,14 +195,14 @@ type CreateInstanceRequest struct {
 	// providers that can run customer images (provision.SupportsCustomerImage).
 	Image *string `json:"image,omitempty"`
 
-	// RegistryCredentialID (Phase 2) references a stored registry login
+	// RegistryCredentialID references a stored registry login
 	// (POST /v1/registry-credentials) to pull a PRIVATE image. Only valid with
 	// Image. The credential is decrypted server-side for the pre-flight and
 	// forwarded to the placed provider's native auth mechanism; the id is all
 	// that ever appears in the operation snapshot.
 	RegistryCredentialID *string `json:"registry_credential_id,omitempty"`
 
-	// Entrypoint / Cmd (Phase 2) override the image config's process defaults
+	// Entrypoint / Cmd override the image config's process defaults
 	// for a custom-image launch — docker semantics: setting entrypoint
 	// replaces the image ENTRYPOINT and drops the image CMD (unless cmd is
 	// also set); setting cmd alone replaces just the CMD. nil = use the
@@ -210,7 +210,7 @@ type CreateInstanceRequest struct {
 	Entrypoint *[]string `json:"entrypoint,omitempty"`
 	Cmd        *[]string `json:"cmd,omitempty"`
 
-	// Ports (Phase 2) declares the container ports a custom-image launch
+	// Ports declares the container ports a custom-image launch
 	// exposes. At most one entry may be primary (and it must be http): the
 	// primary port is vhost-proxied at https://<id>.<apps-host> behind the
 	// per-instance basic-auth credential — the same plumbing template deploys
@@ -219,15 +219,15 @@ type CreateInstanceRequest struct {
 	// Only valid with Image.
 	Ports []InstancePortSpec `json:"ports,omitempty"`
 
-	// EnvironmentSelection picks the environment class at launch (Phase 63):
+	// EnvironmentSelection picks the environment class at launch:
 	// "certified" (GPU.ai Certified Image), "raw_vm" (a VM we bootstrap but
 	// cannot certify), or "provider_template" (provider runs our image natively).
-	// nil => server default (D-63-04). A value the placed provider cannot honor
+	// nil => server default. A value the placed provider cannot honor
 	// (e.g. "raw_vm" on a container-only provider, "certified" on a fixed-template
 	// provider) is a 422 capability gate resolved in handleCreateInstance against
 	// the catalog; an unrecognized value is a 400 in Validate().
 	EnvironmentSelection *string `json:"environment,omitempty"`
-	// OfferingID pins the launch to one exact offering (D-63-08). nil => legacy
+	// OfferingID pins the launch to one exact offering. nil => legacy
 	// price-sorted placement. Opaque server-issued token — carries no provider
 	// identity; when the pinned offering is no longer available the launch fails
 	// explicitly rather than silently substituting a pricier offering.
@@ -304,8 +304,8 @@ func validateSSHKeyIDs(ids []string) error {
 // shape so the two surfaces stay aligned.
 func (req *CreateInstanceRequest) Validate() error {
 	// Template deploys MAY omit gpu_type AND gpu_count — the engine auto-selects
-	// the cheapest eligible GPU for the template's resource floor (Plan 07) and
-	// the handler defaults the count to the template's min_gpu_count (CR-01). A
+	// the cheapest eligible GPU for the template's resource floor and
+	// the handler defaults the count to the template's min_gpu_count. A
 	// raw instance still requires both. Tier is required on both paths.
 	if req.GPUType == "" && req.TemplateID == nil {
 		return errors.New("gpu_type is required")
@@ -320,12 +320,12 @@ func (req *CreateInstanceRequest) Validate() error {
 		return errors.New("tier must be 'spot', 'on_demand', or 'reserved'")
 	}
 	// ssh_key_ids are key ids from GET /v1/ssh-keys. Anything else used to
-	// reach the key lookup and fail there with a raw SQL error (2026-09-27: 32
-	// creates from one org failed with "invalid input syntax for type uuid").
+	// reach the key lookup and fail there with a raw SQL error
+	// ("invalid input syntax for type uuid").
 	if err := validateSSHKeyIDs(req.SSHKeyIDs); err != nil {
 		return err
 	}
-	// Custom image (Phase 1): field-level exclusivity only — the ref grammar
+	// Custom image: field-level exclusivity only — the ref grammar
 	// is a 400 format gate in the handler (imageref.Parse), and pullability is
 	// the registry pre-flight. A template deploy carries its own image, and an
 	// environment selection would silently override the custom image in the
@@ -340,7 +340,7 @@ func (req *CreateInstanceRequest) Validate() error {
 		if req.EnvironmentSelection != nil {
 			return errors.New("image cannot be combined with environment — a custom image is its own environment")
 		}
-		// GPU-92: a spot instance can be reclaimed and re-routed, and the
+		// A spot instance can be reclaimed and re-routed, and the
 		// re-route cannot yet carry the custom image's env/entrypoint/ports/
 		// registry login — it would boot a stock replacement in the image's
 		// place. Refuse the shape up front (the engine repeats the check as
@@ -349,7 +349,7 @@ func (req *CreateInstanceRequest) Validate() error {
 			return errors.New("image cannot be launched on the spot tier yet — a preemption re-route cannot carry a custom image; use tier on_demand")
 		}
 	}
-	// Phase 2 runtime-config fields require an image — they describe the
+	// Runtime-config fields require an image — they describe the
 	// customer container, which only exists on the custom-image path.
 	if req.Image == nil {
 		switch {
@@ -381,7 +381,7 @@ func (req *CreateInstanceRequest) Validate() error {
 	if req.DiskGB != nil && *req.DiskGB < tmplcatalog.MinDiskGB {
 		return fmt.Errorf("disk_gb must be at least %d", tmplcatalog.MinDiskGB)
 	}
-	// Per-instance runtime bound (GPU-60). Both bounds are catalog- and
+	// Per-instance runtime bound. Both bounds are catalog- and
 	// config-independent, so unlike disk_gb the whole check lives here.
 	//
 	// Zero is rejected rather than read as "no limit": a client that computed
@@ -402,7 +402,7 @@ func (req *CreateInstanceRequest) Validate() error {
 }
 
 // InstancePortSpec is a customer-declared container port on a custom-image
-// launch (Phase 2). Mirrors the template catalog's port shape.
+// launch. Mirrors the template catalog's port shape.
 type InstancePortSpec struct {
 	Port     int    `json:"port"`
 	Protocol string `json:"protocol"` // "http" | "tcp"
@@ -424,15 +424,16 @@ func ValidateEntrypointOverride(field string, argv *[]string) error {
 	}
 	// The 4KB total keeps the b64-enveloped launch script (~4/3 expansion)
 	// comfortably inside EVERY container-native provider's script budget —
-	// a provider's startup-command field can cap at ~15.8KB including the whole bootstrap, so a
-	// 16KB argv would 202 here and then fail at the adapter. Real
+	// a provider's startup-command field can cap at ~15.8KB including the
+	// whole bootstrap, so a 16KB argv would 202 here and then fail at the
+	// adapter. Real
 	// entrypoints are tiny; this cap fails the oversized ones at the 422
 	// stage instead.
 	total := 0
 	for _, a := range *argv {
 		// An empty element renders as `exec ''` in the launch script — the
 		// workload dies with "Permission denied" while the instance reports
-		// running (live-confirmed 2026-09-02). The docker-CLI-style clear
+		// running. The docker-CLI-style clear
 		// spelling [""] is therefore rejected with a pointer at the API's
 		// actual clear idiom (an explicit empty array).
 		if a == "" {
@@ -497,7 +498,7 @@ func ValidatePortSpecs(ports []InstancePortSpec) error {
 }
 
 // validateEnvironmentFormat is the CHEAP, catalog-independent format gate for
-// the Phase-63 environment-selection fields (T-63-01). It runs BEFORE the
+// the environment-selection fields. It runs BEFORE the
 // capability gate (which needs the availability catalog) and maps to a 400 —
 // an unrecognized `environment` value or a malformed `offering_id` is a
 // client-format error, distinct from the 422 the capability gate returns when
@@ -506,7 +507,7 @@ func ValidatePortSpecs(ports []InstancePortSpec) error {
 // Both fields are untrusted client input. `offering_id` is an opaque
 // server-issued token — we only reject values that could not possibly be one
 // (empty, over-long, or out of the [A-Za-z0-9._:-] charset), never decode or
-// trust it here; the engine re-derives the exact offering (T-63-09).
+// trust it here; the engine re-derives the exact offering.
 func (req *CreateInstanceRequest) validateEnvironmentFormat() error {
 	if req.EnvironmentSelection != nil {
 		if err := validateEnvironmentValue(*req.EnvironmentSelection); err != nil {
@@ -530,8 +531,8 @@ func (req *CreateInstanceRequest) validateEnvironmentFormat() error {
 }
 
 // validateEnvironmentValue is the shape half of the environment grammar: the
-// three Phase-63 classes, where "certified" may carry a framework sub-choice as
-// "certified:<framework>" (D-64-01) — 1-32 chars of [a-z0-9-] — optionally with
+// three environment classes, where "certified" may carry a framework sub-choice as
+// "certified:<framework>" — 1-32 chars of [a-z0-9-] — optionally with
 // a version as "certified:<framework>@<version>" (the launch version picker) —
 // 1-32 chars of [a-z0-9.-] — and "raw_vm" may carry an OS sub-choice as
 // "raw_vm:<os>" (the launch OS picker) — 1-32 chars of [a-z0-9.-]; os ids and
@@ -559,7 +560,7 @@ func validateEnvironmentValue(sel string) error {
 
 // validFrameworkShape bounds an untrusted framework id to the roster alphabet
 // ([a-z0-9-], 1-32 chars, no leading/trailing '-') without consulting the
-// manifest — the format gate stays cheap and catalog-independent (T-63-01).
+// manifest — the format gate stays cheap and catalog-independent.
 func validFrameworkShape(fw string) bool {
 	if len(fw) == 0 || len(fw) > 32 || fw[0] == '-' || fw[len(fw)-1] == '-' {
 		return false
@@ -574,8 +575,8 @@ func validFrameworkShape(fw string) bool {
 
 // validOSIDShape bounds an untrusted raw-VM os id to the vm_images catalog
 // alphabet ([a-z0-9.-], 1-32 chars, no leading/trailing '-' or '.') without
-// consulting the manifest — the format gate stays cheap and catalog-independent
-// (T-63-01). Same shape manifest.ValidVMOSID enforces at boot.
+// consulting the manifest — the format gate stays cheap and catalog-independent.
+// Same shape manifest.ValidVMOSID enforces at boot.
 func validOSIDShape(os string) bool {
 	if len(os) == 0 || len(os) > 32 {
 		return false
@@ -594,7 +595,7 @@ func validOSIDShape(os string) bool {
 // validVersionShape bounds an untrusted framework version id (the
 // `certified:<fw>@<version>` suffix, the launch version picker) to the same
 // dotted alphabet os ids use — versions like "2.13" carry dots. Catalog-
-// independent (T-63-01); whether the version is actually published for the GPU
+// independent; whether the version is actually published for the GPU
 // is the manifest-backed 422 gate. Mirrors manifest.ValidFrameworkVersionID.
 func validVersionShape(ver string) bool {
 	return validOSIDShape(ver)
@@ -609,8 +610,8 @@ type PatchInstanceRequest struct {
 
 // operationResult is the terminal-success payload persisted on the operation
 // row (operations.result, schema v21) and surfaced verbatim by
-// GET /v1/operations/{id}. It carries the per-instance app/console credential
-// (D6): app_url for template deploys, terminal_url for any instance
+// GET /v1/operations/{id}. It carries the per-instance app/console credential:
+// app_url for template deploys, terminal_url for any instance
 // provisioned with the web console (v76), and the shared basic-auth login
 // whenever either is present. All fields omitempty. The same JSON keys are
 // declared in the OpenAPI Operation.result schema and mirrored by the CLI's
@@ -656,7 +657,7 @@ func (deps PublicDeps) resolveInstanceStore() instanceStore {
 }
 
 // auditStore is the narrow seam through which the public surface writes
-// audit-log rows (Phase 39 Plan 05, SEC-09). *db.Pool satisfies it via
+// audit-log rows. *db.Pool satisfies it via
 // CreateAuditEntry — the SAME writer internal/api's logAudit wraps, so the
 // public-surface terminate audit lands in the same audit_log table with the
 // same shape. Tests inject a capturing stub via PublicDepsWithAuditStore.
@@ -688,12 +689,12 @@ func (deps PublicDeps) resolveEngineRunner() engineRunner {
 }
 
 // RegisterInstanceRoutes wires the 5 instance routes + the 1 operations
-// route onto mux. Wave 6+ router-serialization convention: each handler
+// route onto mux. Router-serialization convention: each handler
 // module owns its own Register*Routes helper so router.go remains a thin
-// aggregator and parallel plans never collide on its body.
+// aggregator and parallel changes never collide on its body.
 //
 // /v1/operations/{id} reuses the instances:read scope because operations
-// in v1 are 1:1 with instance lifecycle. A future plan that adds
+// in v1 are 1:1 with instance lifecycle. A later change that adds
 // non-instance operations (e.g. ssh-key bulk import) can introduce an
 // "operations" scope at that time without breaking existing tokens.
 func RegisterInstanceRoutes(mux *http.ServeMux, deps PublicDeps) {
@@ -715,7 +716,7 @@ func RegisterInstanceRoutes(mux *http.ServeMux, deps PublicDeps) {
 }
 
 // mapEngineError translates known provider/engine error sentinels to
-// public-API error codes from the Plan 18-05 registry. Unknown errors
+// public-API error codes from the errors.go registry. Unknown errors
 // map to "operation_failed" — never expose upstream error messages
 // verbatim through the code field (the err.Error() may contain upstream
 // provider hints; we surface that ONLY via Operation.Error.Detail).
@@ -732,8 +733,8 @@ func RegisterInstanceRoutes(mux *http.ServeMux, deps PublicDeps) {
 //
 // "insufficient_balance" is not currently produced by any engine sentinel —
 // the dashboard handler enforces it via EnsureOrgBalance BEFORE calling
-// the engine. The public-API path doesn't pre-check balance (deferred to
-// a future plan), so we do not map any sentinel to it today; the registry
+// the engine. The public-API path doesn't pre-check balance (not
+// implemented yet), so we do not map any sentinel to it today; the registry
 // reservation in errors.go is forward-looking. Leaving it in mapEngineError
 // would create a dead branch.
 func mapEngineError(err error) string {
@@ -768,7 +769,7 @@ func mapEngineError(err error) string {
 	case errors.Is(err, provision.ErrSSHKeysNotFound):
 		return "validation_failed"
 	case errors.Is(err, provision.ErrCustomImageSpotUnsupported):
-		// GPU-92: request-shape refusal, never retryable — the handler's
+		// Request-shape refusal, never retryable — the handler's
 		// Validate() 422s it first; this covers any other engine caller.
 		return "validation_failed"
 	case errors.Is(err, provision.ErrImageEntrypointUnavailable):
@@ -792,7 +793,7 @@ func mapEngineError(err error) string {
 // mode); otherwise it is nil so SDK consumers can detect "not yet
 // connectable".
 //
-// includeCredentials gates connection.app_password (GPU-59): only the
+// includeCredentials gates connection.app_password: only the
 // single-instance GET with ?include=credentials passes true — list reads,
 // PATCH responses, and webhook payloads always redact. app_user and the
 // app/terminal URLs are non-secret and stay regardless.
@@ -807,10 +808,10 @@ func instanceToPublic(inst *db.Instance, frpHost, appsHost string, includeCreden
 		Region:   inst.Region,
 		// Round to whole cents at the wire: rows written before the
 		// RetailPrice formula landed carry 3-decimal wholesale-derived rates
-		// (e.g. 1.188) that would otherwise leak precision inconsistency to
+		// (e.g. 1.305) that would otherwise leak precision inconsistency to
 		// customers. Stored values are untouched — display-only rounding.
 		PricePerHour: math.Round(inst.PricePerHour*100) / 100,
-		// Additive (Phase 31.1 Plan 02): surface the operator-curated catalog id
+		// Additive: surface the operator-curated catalog id
 		// so the dashboard can render the template-name badge. omitempty → absent
 		// for raw instances; an existing column (migration v20), zero migration.
 		TemplateID: inst.TemplateID,
@@ -820,7 +821,7 @@ func instanceToPublic(inst *db.Instance, frpHost, appsHost string, includeCreden
 		// Additive (schema v89): the customer's own digest-pinned image ref.
 		// omitempty → absent for every non-custom-image launch. Only ever a
 		// string the customer themselves sent, so echoing it leaks nothing
-		// (template/certified images stay server-internal per TMPL-13).
+		// (template/certified images stay server-internal).
 		Image: inst.Image,
 		// The why behind an error status (SetInstanceError writers). The
 		// column carries platform-side wording only — see the field doc —
@@ -831,17 +832,17 @@ func instanceToPublic(inst *db.Instance, frpHost, appsHost string, includeCreden
 		CreatedAt:    inst.CreatedAt,
 		ReadyAt:      inst.ReadyAt,
 		TerminatedAt: inst.TerminatedAt,
-		// Additive (schema v80, GPU-49): last verified SSH reachability.
+		// Additive (schema v80): last verified SSH reachability.
 		// omitempty → absent for never-probed instances.
 		LastReachableAt: inst.LastReachableAt,
-		// Additive (schema v92, GPU-60): the customer's own runtime bound and
+		// Additive (schema v92): the customer's own runtime bound and
 		// the deadline it resolved to at the running transition. Echoes the
 		// request back; carries no provider identity.
 		AutoTerminateHours: inst.AutoTerminateHours,
 		AutoTerminateAt:    inst.AutoTerminateAt,
 	}
 
-	// GPU-77 degraded status, applied HERE rather than in
+	// Degraded status, applied HERE rather than in
 	// provision.ExternalState: the mapping needs unreachable_since, which the
 	// FSM helper has no access to (it maps a status string), and the DB's
 	// lifecycle column must keep saying "running" — every optimistic
@@ -879,7 +880,7 @@ func instanceToPublic(inst *db.Instance, frpHost, appsHost string, includeCreden
 			Port:       port,
 			SSHCommand: fmt.Sprintf("ssh -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -p %d root@%s", port, frpHost),
 		}
-		// TMPL-11 (HG-01): surface the deterministic app URL for a RUNNING
+		// Surface the deterministic app URL for a RUNNING
 		// template instance so a caller who didn't capture the one-time deploy
 		// output can still find where the app lives. Derived purely from the
 		// instance id + AppsHost (the URL is non-secret). Guarded on
@@ -896,10 +897,10 @@ func instanceToPublic(inst *db.Instance, frpHost, appsHost string, includeCreden
 		if inst.TerminalPort != nil && appsHost != "" {
 			out.Connection.TerminalURL = "https://" + inst.InstanceID + "-term." + appsHost
 		}
-		// v74 (revising D6): re-surface the persisted basic-auth credential on
+		// v74: re-surface the persisted basic-auth credential on
 		// this org-scoped read so the app/console URLs are actually usable
 		// from the instance page. Nil for pre-v74 deploys → fields omitted.
-		// GPU-59: the password is opt-in — only GET /v1/instances/{id}
+		// The password is opt-in — only GET /v1/instances/{id}
 		// ?include=credentials sets includeCredentials; every other read
 		// (list, patch, webhooks) keeps app_user + URLs but omits the secret.
 		if (out.Connection.AppURL != "" || out.Connection.TerminalURL != "") &&
@@ -951,15 +952,15 @@ func regionsFromRequest(req CreateInstanceRequest) []string {
 // declared defaults, returning the effective []provider.EnvVar to inject into
 // the container. Each override key MUST match a spec env entry that is
 // user_overridable — an unknown key OR a key the template does not expose for
-// override is rejected (the caller surfaces 422). This is the trust boundary
-// (T-31-13c): a caller cannot smuggle arbitrary env into the provisioned pod.
+// override is rejected (the caller surfaces 422). This is the trust boundary:
+// a caller cannot smuggle arbitrary env into the provisioned pod.
 //
 // Secret is copied from the spec entry so downstream redaction (the metadata
 // snapshot) and the adapter's secret handling keep their classification. The
 // result preserves the spec's declaration order with overrides applied
 // in-place, so the effective env is deterministic.
 // BuildCustomImageEnv validates and projects the request's env map for a
-// CUSTOM-image launch (Phase 1). Unlike the template path there is no spec
+// CUSTOM-image launch. Unlike the template path there is no spec
 // allowlist — the image is the customer's, so its env is too — but the
 // platform's reserved namespace is still off limits: PUBLIC_KEY and GPUAI_*
 // are how the bootstrap and adapters communicate with the instance, and a
@@ -992,7 +993,7 @@ func BuildCustomImageEnv(env map[string]string) ([]provider.EnvVar, error) {
 		if len(env[k]) > 4096 {
 			return nil, fmt.Errorf("env value for %q exceeds 4096 characters", k)
 		}
-		// No control bytes in values (Phase 3): on VM placements env travels
+		// No control bytes in values: on VM placements env travels
 		// as a docker --env-file (KEY=VALUE per line), so a newline in a
 		// value could smuggle extra lines into the file. Real env values
 		// never carry control bytes; refuse rather than escape.
@@ -1033,8 +1034,8 @@ func buildTemplateEnv(spec *tmplcatalog.TemplateSpec, overrides map[string]strin
 
 // redactSecretEnv returns a shallow copy of req with every Env value whose
 // matching spec entry is Secret==true replaced by the literal "[REDACTED]".
-// Used to sanitize the operation.metadata snapshot (TMPL-13, T-31-13a /
-// Pitfall 6) so a persisted/logged request body never carries an HF token or
+// Used to sanitize the operation.metadata snapshot
+// so a persisted/logged request body never carries an HF token or
 // other secret. The raw secret env is threaded separately into the provision
 // request — only the snapshot is redacted. Non-secret keys (and the rest of
 // the request) pass through unchanged.
@@ -1063,7 +1064,7 @@ func redactSecretEnv(req CreateInstanceRequest, spec *tmplcatalog.TemplateSpec) 
 
 // templatePortsToProvider projects the catalog's []catalog.Port to the
 // provider adapter's []provider.Port shape (same fields, distinct package
-// types). The adapter renders these into the upstream create call (Plan 03).
+// types). The adapter renders these into the upstream create call.
 func templatePortsToProvider(ports []tmplcatalog.Port) []provider.Port {
 	if len(ports) == 0 {
 		return nil
@@ -1115,7 +1116,7 @@ func (deps PublicDeps) appsHost() string {
 	return deps.Config.AppsHost
 }
 
-// handleCreateInstance serves POST /v1/instances. D-08 async write:
+// handleCreateInstance serves POST /v1/instances. Async write:
 // returns 202 Accepted + Operation-Id header + Operation body; the
 // engine work runs in a goroutine. Clients poll GET /v1/operations/{id}
 // to observe transitions.
@@ -1124,7 +1125,7 @@ func (deps PublicDeps) appsHost() string {
 // validation gate, the operation row creation and the engine dispatch live in
 // deps.CreateInstance (create_instance.go) so a background caller — the
 // auto-launch firer replaying a customer's frozen launch spec — runs the SAME
-// gates without an http.Request (D-28). Do NOT add a gate here: it would apply
+// gates without an http.Request. Do NOT add a gate here: it would apply
 // to typed launches and silently skip fired ones, which is exactly the drift
 // TestCreateInstanceValidationParity exists to catch.
 //
@@ -1232,12 +1233,11 @@ func runCreateInstance(store operationStore, engine engineRunner, op *db.Operati
 	op.Version = newV
 
 	// Surface the per-instance app/console credential on the operation RESULT
-	// (D6 channel; since v74/v76 it is also re-readable on the org-scoped
+	// (it is also re-readable on the org-scoped
 	// instance reads). Any instance with a vhost surface carries a password —
 	// template deploys AND web-console provisions; only a render with neither
 	// (console kill switch on, raw launch) skips this write entirely. The
-	// credential is NEVER written to the request metadata snapshot (redacted,
-	// Task 1).
+	// credential is NEVER written to the request metadata snapshot (redacted).
 	if resp.AppBasicAuthPass != "" {
 		result, mErr := json.Marshal(operationResult{
 			AppURL:           resp.AppURL,
@@ -1347,7 +1347,7 @@ func (deps PublicDeps) handleListInstances(w http.ResponseWriter, r *http.Reques
 	appsHost := deps.appsHost()
 	items := make([]Instance, len(rows))
 	for i := range rows {
-		// GPU-59: the list NEVER returns app_password — ?include is not
+		// The list NEVER returns app_password — ?include is not
 		// parsed here on purpose (least surface; use the single GET).
 		items[i] = instanceToPublic(&rows[i], frpHost, appsHost, false)
 	}
@@ -1360,10 +1360,10 @@ func (deps PublicDeps) handleListInstances(w http.ResponseWriter, r *http.Reques
 }
 
 // handleGetInstance serves GET /v1/instances/{id}. Org-scoped via
-// GetInstanceForOrg — cross-org access returns 404 (PRIV-08: must not
+// GetInstanceForOrg — cross-org access returns 404 (must not
 // leak instance existence to other tenants).
 //
-// ?include=credentials (GPU-59) opts in to connection.app_password on this
+// ?include=credentials opts in to connection.app_password on this
 // single-instance read — the only public surface that returns it.
 func (deps PublicDeps) handleGetInstance(w http.ResponseWriter, r *http.Request) {
 	apiKey := APIKeyFromContext(r.Context())
@@ -1402,7 +1402,7 @@ func (deps PublicDeps) handleGetInstance(w http.ResponseWriter, r *http.Request)
 // handlePatchInstance serves PATCH /v1/instances/{id}. Only the `name`
 // field is mutable in v1. Org-scoped: missing-or-cross-org returns 404.
 //
-// Synchronous (no D-08 Operation-Id) — name updates are a single SQL
+// Synchronous (no Operation-Id) — name updates are a single SQL
 // UPDATE with no engine involvement.
 func (deps PublicDeps) handlePatchInstance(w http.ResponseWriter, r *http.Request) {
 	apiKey := APIKeyFromContext(r.Context())
@@ -1419,7 +1419,7 @@ func (deps PublicDeps) handlePatchInstance(w http.ResponseWriter, r *http.Reques
 	store := deps.resolveInstanceStore()
 	// Existence + org-scope check first so we return 404 on missing
 	// instances rather than silently no-op'ing the UPDATE. The instance is
-	// captured so the D-04 member-scoping rule below can compare its owner.
+	// captured so the member-scoping rule below can compare its owner.
 	existing, err := store.GetInstanceForOrg(r.Context(), id, apiKey.OrgID)
 	if err != nil {
 		if errors.Is(err, db.ErrNotFound) {
@@ -1431,7 +1431,7 @@ func (deps PublicDeps) handlePatchInstance(w http.ResponseWriter, r *http.Reques
 		return
 	}
 
-	// D-04: members update only instances they created — same single
+	// Members update only instances they created — same single
 	// authorize() rule and shadow-diff line as handleDeleteInstance below,
 	// keeping the public surface in lockstep with the dashboard's
 	// handleUpdateInstance gate (surfaces must not diverge per action).
@@ -1468,13 +1468,13 @@ func (deps PublicDeps) handlePatchInstance(w http.ResponseWriter, r *http.Reques
 	}
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(http.StatusOK)
-	// GPU-59: PATCH responses never carry the password (opt-in is on GET only).
+	// PATCH responses never carry the password (opt-in is on GET only).
 	_ = json.NewEncoder(w).Encode(instanceToPublic(inst, deps.frpHost(), deps.appsHost(), false))
 }
 
-// handleDeleteInstance serves DELETE /v1/instances/{id}. D-08 async write:
+// handleDeleteInstance serves DELETE /v1/instances/{id}. Async write:
 // returns 202 + Operation-Id (NOT 204) — the actual termination happens
-// in a goroutine; clients poll the operation. D-07: returns 404 on
+// in a goroutine; clients poll the operation. returns 404 on
 // already-gone (or cross-org) instances so clients can distinguish "did
 // not exist" from "just deleted".
 func (deps PublicDeps) handleDeleteInstance(w http.ResponseWriter, r *http.Request) {
@@ -1485,9 +1485,9 @@ func (deps PublicDeps) handleDeleteInstance(w http.ResponseWriter, r *http.Reque
 	}
 	id := r.PathValue("id")
 	instStore := deps.resolveInstanceStore()
-	// Existence + org-scope check (D-07) BEFORE creating the operation —
+	// Existence + org-scope check BEFORE creating the operation —
 	// otherwise a 404 would leave a "pending instance.delete" row that
-	// no one ever transitions. The instance is captured so the SEC-05
+	// no one ever transitions. The instance is captured so the
 	// member-scoping rule below can compare its owner.
 	inst, err := instStore.GetInstanceForOrg(r.Context(), id, apiKey.OrgID)
 	if err != nil {
@@ -1500,18 +1500,18 @@ func (deps PublicDeps) handleDeleteInstance(w http.ResponseWriter, r *http.Reque
 		return
 	}
 
-	// SEC-05 / D-04: route the terminate decision through the single
+	// Route the terminate decision through the single
 	// authorize() rule (internal/authz) — members terminate only instances
 	// they created (instance.user_id); admin+ terminates org-wide. The
 	// principal's role is the DB role the auth middleware attached to the
-	// key context (SEC-01); fail-closed to member.
+	// key context; fail-closed to member.
 	enforce := deps.Config != nil && deps.Config.AuthzEnforce
 	principal := authz.PrincipalFromAPIKey(apiKey.UserID, apiKey.Role)
 	decision := authz.Authorize(principal, authz.ActionTerminate, authz.Resource{OwnerUserID: inst.UserID}, enforce)
-	// Structured decision diff line (SEC-07). shadowLogAuthz is a *Server
+	// Structured decision diff line. shadowLogAuthz is a *Server
 	// method on the session surface and unreachable from PublicDeps, so the
-	// same field set is emitted inline here; Plans 06/07 grep this exact
-	// message + would_deny/enforce fields during the shadow soak.
+	// same field set is emitted inline here; log analysis greps this exact
+	// message + would_deny/enforce fields during a shadow soak.
 	slog.InfoContext(r.Context(), authz.DecisionLogMsg,
 		slog.String("user_id", apiKey.UserID),
 		slog.String("role", apiKey.Role),
@@ -1551,7 +1551,7 @@ func (deps PublicDeps) handleDeleteInstance(w http.ResponseWriter, r *http.Reque
 		return
 	}
 
-	// SEC-09: actor-attributed terminate audit on the public surface,
+	// Actor-attributed terminate audit on the public surface,
 	// emitted SYNCHRONOUSLY at the point the terminate operation is created
 	// (every allowed path — admin org-wide, member-on-own, and the
 	// shadow-mode would-deny-but-proceeds case). source="user_api" keeps it

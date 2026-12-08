@@ -11,7 +11,7 @@ import (
 //
 // It sits one level below provision_failures.go. That ledger records one row
 // per USER-FACING failure and says so explicitly — it is deliberately not
-// written per walk attempt, because the admin Key Metrics panel reads it on a
+// written per walk attempt, because operator tooling reads it on a
 // one-failure-one-row contract that per-attempt rows would inflate. This table
 // is the finer grain that contract excludes: every candidate the engine tried,
 // every rescue it spent, and the reason each one resolved the way it did.
@@ -31,7 +31,7 @@ import (
 // therefore has a denominator that silently excludes those classes; the v82
 // ledger remains the count of user-facing failures.
 //
-// PRIVACY (INFPRIV-06): Provider names an upstream supplier by definition and
+// PRIVACY: Provider names an upstream supplier by definition and
 // Reason carries raw adapter error text that can name one too. Both are
 // BACKEND-ONLY. Nothing that reads this table may select either into a customer
 // browser, and v1 has no API, admin endpoint or frontend at all — it is read
@@ -133,7 +133,7 @@ const (
 	// later one could have rescued it either.
 	AttemptOutcomePriceCap = "price_cap"
 	// AttemptOutcomeViewedPriceCap: the next candidate exceeded the card price
-	// the customer actually saw (GPU-78) — the silent-upcharge guard.
+	// the customer actually saw — the silent-upcharge guard.
 	AttemptOutcomeViewedPriceCap = "viewed_price_cap"
 	// AttemptOutcomeCostCeiling: the adapter declined to buy above the cost
 	// ceiling once it re-searched live inventory.

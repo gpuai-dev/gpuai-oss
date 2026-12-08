@@ -1,6 +1,6 @@
 // Package instanceid is the single source of truth for the gpu-ai instance-ID
 // grammar. An instance ID is "gpu-" followed by exactly 8 lowercase hex chars
-// (e.g. "gpu-207db644"), 12 chars total — see provision.generateInstanceID,
+// (e.g. "gpu-1a2b3c4d"), 12 chars total — see provision.generateInstanceID,
 // which mints it and which every provider adapter sets as the upstream resource
 // Name during Provision.
 //
@@ -8,8 +8,8 @@
 // copies (the reconciler's parseOurInstanceID plus a looksLikeUUID in two
 // adapters). Those copies drifted: they matched 36-char UUIDs, which
 // we never mint, so the drift reconciler treated every real instance as foreign
-// and stayed silently inert — a leaked A100 VM ran ~7 days undetected
-// (2026-06-19). One definition, used everywhere, keeps that from recurring.
+// and stayed silently inert, so a leaked upstream VM could run undetected.
+// One definition, used everywhere, keeps the copies from drifting.
 package instanceid
 
 import "strings"
@@ -32,7 +32,7 @@ const (
 // It matches ONLY the exact grammar: not a UUID, not a substring, not "anything
 // containing hex". A third-party resource named "<their-job>-..." launched
 // under a shared upstream API key must NOT parse as ours, or the reconciler's
-// enforce path could terminate someone else's instance (WR-04). Tighten, never
+// enforce path could terminate someone else's instance. Tighten, never
 // widen.
 func Parse(name string) (id string, ok bool) {
 	name = strings.TrimSpace(strings.ToLower(name))
@@ -64,13 +64,13 @@ func IsOurs(name string) bool {
 // stamps onto every upstream resource name it mints, and the ONLY tag whose
 // instances its reconciler will treat as ours. Empty (development / unset) =
 // untagged: names are minted bare ("gpu-<8hex>") and only bare names are owned —
-// byte-identical to the pre-2026-06-20 behaviour, so single-env and dev/test
+// byte-identical to the untagged legacy behaviour, so single-env and dev/test
 // setups are unaffected. Set once at startup via SetLocalEnv.
 //
-// Why it exists: demo and prod can share one provider account. With both
-// reconcilers enforcing, each saw the OTHER env's freshly-minted "gpu-<8hex>" pods as
-// orphans (no matching DB row) and terminated them within seconds, so no GPU
-// instance could reach running (2026-06-20). Stamping the env into the upstream
+// Why it exists: two environments can share one provider account. With both
+// reconcilers enforcing, each would see the OTHER env's freshly-minted "gpu-<8hex>" pods as
+// orphans (no matching DB row) and terminate them within seconds, so no GPU
+// instance could reach running. Stamping the env into the upstream
 // NAME and scoping ownership to the local tag isolates the environments on a
 // shared provider account, without separate accounts per env.
 var localTag string
@@ -99,7 +99,7 @@ func tagFor(env string) string {
 
 // FormatUpstreamName returns the name to set on an upstream provider resource
 // for instance id. In a tagged env it prefixes the local env tag (e.g.
-// "prod-gpu-207db644"); in development (untagged) it returns id unchanged.
+// "prod-gpu-1a2b3c4d"); in development (untagged) it returns id unchanged.
 // Every adapter MUST set the upstream resource Name to this value so the
 // reconciler can tell environments apart on a shared provider account. The id
 // stored in the DB (instance_id) stays the bare "gpu-<8hex>".

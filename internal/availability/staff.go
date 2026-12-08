@@ -93,7 +93,7 @@ func ToStaffOffering(o provider.GPUOffering, markupPct, minMarkupPct, costDiscou
 
 // staffKey is the Redis key holding the provider-attributed staff snapshot —
 // derived from the customer key so the per-instance namespacing that keeps
-// demo/prod from stomping each other (NewCacheWithKey) covers both snapshots.
+// separate deployments from stomping each other (NewCacheWithKey) covers both snapshots.
 func (c *Cache) staffKey() string {
 	return c.key + ":staff"
 }

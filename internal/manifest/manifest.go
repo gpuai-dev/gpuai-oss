@@ -1,13 +1,11 @@
-// Package manifest holds the pinned-base-environment contract for Phase 63: the
+// Package manifest holds the pinned-base-environment contract for the
 // per-GPU-SKU driver floor, minimum CUDA generation, and DIGEST-PINNED certified
-// image reference (D-63-07), plus the toolkit→minimum-driver table. It is the
+// image reference, plus the toolkit→minimum-driver table. It is the
 // single server-controlled source of image references — nothing here is ever
-// derived from customer input (V5). Analog: internal/template/catalog.
+// derived from customer input. Analog: internal/template/catalog.
 //
-// Wave 0 (Plan 01) is contract-only: LoadEmbedded parses the embedded JSON, and
-// the lookup methods return zero-value + false so the RED tests compile and fail
-// on assertions rather than panicking. Plan 02 fills the real manifest content
-// and the lookup bodies.
+// LoadEmbedded parses the embedded JSON; the lookup methods return
+// zero-value + false for anything the manifest does not list.
 package manifest
 
 import (
@@ -17,7 +15,7 @@ import (
 	"strings"
 )
 
-// GPUEnv is the pinned environment contract for one GPU SKU (D-63-07).
+// GPUEnv is the pinned environment contract for one GPU SKU.
 type GPUEnv struct {
 	GPUModel    string `json:"gpu_model"`           // catalog GPU model string, e.g. "RTX PRO 6000"
 	DriverFloor string `json:"driver_floor"`        // minimum NVIDIA driver, e.g. "570.26"
@@ -37,12 +35,12 @@ type IncludeItem struct {
 // VMImage is one raw-VM OS catalog entry (the launch OS picker): the
 // customer-facing label plus the per-provider NATIVE image slugs. The wire
 // grammar references entries by their map key ("os id", e.g. "ubuntu-24.04" —
-// the `raw_vm:<os>` suffix). The Providers map is server-side ONLY (D6 defense
+// the `raw_vm:<os>` suffix). The Providers map is server-side ONLY (defense
 // by omission — the exact capacity_class/deployment_type pattern): offerings
 // expose just an os-id list (os_options) computed at cache-write from the
 // provider name, and the create path resolves id → native slug engine-side.
 type VMImage struct {
-	Label   string `json:"label"`   // customer-facing, OURS — never a provider's image name (INFPRIV)
+	Label   string `json:"label"`   // customer-facing, OURS — never a provider's image name
 	Family  string `json:"family"`  // distro family, e.g. "ubuntu"
 	Version string `json:"version"` // distro version, e.g. "24.04"
 	// DriverPreinstalled marks images that ship the NVIDIA driver (+CUDA)
@@ -62,7 +60,7 @@ type VMImage struct {
 // launch version picker). A framework's versions are per-CUDA-variant: the GPU
 // dictates the variant, so a version is offerable only on machines whose
 // cuda_min maps to Variant. Today each (framework, variant) pins exactly one
-// version, so a given offering surfaces a single version as info (D5); adding a
+// version, so a given offering surfaces a single version as info; adding a
 // second same-variant image is a pure manifest+image change — a new entry whose
 // ImageRef overrides the family default — that needs no engine change.
 type FrameworkVersion struct {
@@ -85,7 +83,7 @@ type Manifest struct {
 	// ToolkitDriverFloors maps a CUDA toolkit generation (e.g. "12.8") to the
 	// minimum NVIDIA driver that satisfies it (e.g. "570.26").
 	ToolkitDriverFloors map[string]string `json:"toolkit_driver_floors"`
-	// FrameworkImages holds the framework-environment image families (D-64-01):
+	// FrameworkImages holds the framework-environment image families:
 	// framework id ("pytorch", "cuda-devel", "jupyter") → CUDA base variant key
 	// ("cuda128", "cuda124") → DIGEST-PINNED image ref. pytorch/jupyter are thin
 	// layers built FROM the matching base family above; cuda-devel rebuilds the
@@ -101,7 +99,7 @@ type Manifest struct {
 	// they are captured from the framework-images.yml build (the resolved
 	// `pip install` / base-tag versions) and must be refreshed alongside every
 	// monthly re-pin. Names + versions only: no image refs or digests ride here
-	// (T-63-04 defense by omission — this map is served to the dashboard).
+	// (defense by omission — this map is served to the dashboard).
 	FrameworkIncludes map[string]map[string][]IncludeItem `json:"framework_includes,omitempty"`
 	// VMImages is the raw-VM OS catalog (the launch OS picker), keyed by os id
 	// — the token the `raw_vm:<os>` wire grammar carries (e.g. "ubuntu-24.04",
@@ -112,7 +110,7 @@ type Manifest struct {
 	// ordered selectable versions (the `certified:<fw>@<id>` grammar). Only
 	// frameworks with a user-meaningful version choice are listed; a framework
 	// absent here has one build per variant and renders single-version info from
-	// FrameworkIncludes (D5). Server-controlled; digest pins live in FrameworkImages
+	// FrameworkIncludes. Server-controlled; digest pins live in FrameworkImages
 	// (or a version's ImageRef override) — never the wire.
 	FrameworkVersions map[string][]FrameworkVersion `json:"framework_versions,omitempty"`
 }
@@ -147,7 +145,7 @@ func Load(raw []byte) (*Manifest, error) {
 		m.FrameworkVersions = map[string][]FrameworkVersion{}
 	}
 
-	// Strict boot-time validation (T-63-02 / T-63-03): a malformed manifest must
+	// Strict boot-time validation: a malformed manifest must
 	// crash startup rather than serve un-pinned or spoofable image references.
 	// The floors table is validated first so per-GPU cuda_min checks below can
 	// key off a known-good set of generations.
@@ -161,7 +159,7 @@ func Load(raw []byte) (*Manifest, error) {
 			return nil, fmt.Errorf("manifest: gpu %q has empty driver_floor", key)
 		}
 		// cuda_min MUST be a generation present in the floors table — otherwise a
-		// pinned SKU could reference a driver floor we cannot resolve (T-63-03).
+		// pinned SKU could reference a driver floor we cannot resolve.
 		floor, ok := m.ToolkitDriverFloors[env.CUDAMin]
 		if !ok {
 			return nil, fmt.Errorf("manifest: gpu %q cuda_min %q not present in toolkit_driver_floors", key, env.CUDAMin)
@@ -171,7 +169,7 @@ func Load(raw []byte) (*Manifest, error) {
 		if floor != env.DriverFloor {
 			return nil, fmt.Errorf("manifest: gpu %q driver_floor %q disagrees with toolkit_driver_floors[%q]=%q", key, env.DriverFloor, env.CUDAMin, floor)
 		}
-		// Supply-chain (T-63-02): the certified image MUST be digest-pinned — a
+		// Supply-chain: the certified image MUST be digest-pinned — a
 		// mutable tag would let an upstream rebuild swap the image out from under
 		// us. Require a "@sha256:" digest in every image_ref.
 		if !strings.Contains(env.ImageRef, "@sha256:") {
@@ -179,7 +177,7 @@ func Load(raw []byte) (*Manifest, error) {
 		}
 	}
 
-	// Framework families (D-64-01) get the same strictness: every ref digest-
+	// Framework families get the same strictness: every ref digest-
 	// pinned, and every framework must cover every CUDA variant the gpus table
 	// actually uses — a partial family would make certified:<framework> launches
 	// fail for a whole slice of the fleet, which should be caught at boot, not
@@ -343,7 +341,7 @@ func (m *Manifest) DriverFloorForCUDA(cudaGen string) (string, bool) {
 }
 
 // placeholderDigest is the all-zero digest the manifest carries between adding a
-// framework family and pinning its first published build (the Phase-63
+// framework family and pinning its first published build (the
 // PLACEHOLDER scheme). It satisfies the digest-pin shape but must never launch.
 const placeholderDigest = "@sha256:0000000000000000000000000000000000000000000000000000000000000000"
 
@@ -354,7 +352,7 @@ func cudaVariantKey(cudaMin string) string {
 }
 
 // FrameworkImageRef returns the digest-pinned framework-environment image for a
-// framework id + a GPU's cuda_min generation (D-64-01). Unknown framework,
+// framework id + a GPU's cuda_min generation. Unknown framework,
 // uncovered variant, or a still-PLACEHOLDER (unpublished) ref returns "" + false
 // — callers treat that exactly like a missing manifest entry and refuse to
 // launch rather than substitute (never a panic, mirrors Lookup).
@@ -396,7 +394,7 @@ func IsPlaceholderRef(ref string) bool {
 
 // FrameworkVersionsFor returns the selectable versions for a framework (the
 // version picker catalog), or nil when the framework has no version choice —
-// callers then render its single build as info (D5).
+// callers then render its single build as info.
 func (m *Manifest) FrameworkVersionsFor(framework string) []FrameworkVersion {
 	return m.FrameworkVersions[framework]
 }
@@ -462,7 +460,7 @@ func ValidVMOSID(os string) bool {
 
 // VMOSOptionsFor returns the sorted os ids the named provider has a native
 // image slug for — the os_options list stamped on VM offerings at cache-write
-// (D6: ids only; the slugs themselves never leave the server). An unknown
+// (ids only; the slugs themselves never leave the server). An unknown
 // provider (or a container-native one) returns nil, which serializes away
 // under omitempty.
 func (m *Manifest) VMOSOptionsFor(providerName string) []string {

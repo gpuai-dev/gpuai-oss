@@ -64,10 +64,10 @@ func TestRenderBootstrap(t *testing.T) {
 	if !strings.Contains(output, "localPort = 22") {
 		t.Error("output does not contain localPort = 22")
 	}
-	// GPU-57: the certified-VM SSH repoint (:2222) must never leak into the
+	// The certified-VM SSH repoint (:2222) must never leak into the
 	// base render (RemotePort 10002 does not collide with this substring).
 	if strings.Contains(output, "2222") {
-		t.Error("base render contains '2222' -- certified-VM SSH repoint leaked into the default path (GPU-57)")
+		t.Error("base render contains '2222' -- certified-VM SSH repoint leaked into the default path")
 	}
 
 	// Verify no Go template syntax remains
@@ -234,7 +234,7 @@ func TestRenderBootstrap_FRPCSupervision(t *testing.T) {
 	}
 }
 
-// TestRenderBootstrap_TelemetrySampler asserts the TELEM-01 recurring sampler
+// TestRenderBootstrap_TelemetrySampler asserts the recurring telemetry sampler
 // block renders when TelemetryURL is set: a backgrounded nvidia-smi query loop
 // guarded by `command -v nvidia-smi`, POSTing to the telemetry URL.
 func TestRenderBootstrap_TelemetrySampler(t *testing.T) {
@@ -294,8 +294,8 @@ func TestRenderBootstrap_NoTelemetryWhenEmpty(t *testing.T) {
 	}
 }
 
-// TestRenderBootstrap_Normalization pins the Phase 63 Docker-normalization
-// bootstrap surface (Plan 01 Wave 0, RED until Plan 04 renders the block). Three
+// TestRenderBootstrap_Normalization pins the Docker-normalization
+// bootstrap surface. Three
 // deployment modes drive three distinct bootstrap shapes:
 //
 //	(a) certified VM   — driver-floor check (sort -V vs DriverFloor), the
@@ -304,7 +304,7 @@ func TestRenderBootstrap_NoTelemetryWhenEmpty(t *testing.T) {
 //	(b) raw VM         — a driver check, but it must NEVER install the toolkit or
 //	    `docker run` (we bootstrap the machine, not a nested container).
 //	(c) container-native — NONE of the above: the provider runs our image
-//	    natively, so the bootstrap must NEVER nest Docker (Pitfall 1 / T-63-05).
+//	    natively, so the bootstrap must NEVER nest Docker.
 func TestRenderBootstrap_Normalization(t *testing.T) {
 	const pinnedDigest = "ghcr.io/gpuai/certified@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
 
@@ -337,25 +337,25 @@ func TestRenderBootstrap_Normalization(t *testing.T) {
 		if !strings.Contains(output, pinnedDigest) {
 			t.Error("certified VM bootstrap does not use the pinned digest image ref")
 		}
-		// GPU-57 defect 1: `-p 22:22` can never bind -- host sshd owns :22
+		// Defect 1: `-p 22:22` can never bind -- host sshd owns :22
 		// (restarted by this very script in section 3), so the certified
 		// container silently failed to start and customers SSHed into the
 		// host VM. Fix: publish the container's sshd on loopback :2222 and
 		// point the FRP SSH proxy at it; host sshd keeps :22 for provider
 		// rescue access.
 		if !strings.Contains(output, "localPort = 2222") {
-			t.Error("certified VM FRP SSH proxy does not target the container port 2222 (GPU-57)")
+			t.Error("certified VM FRP SSH proxy does not target the container port 2222")
 		}
 		if strings.Contains(output, "localPort = 22\n") {
-			t.Error("certified VM render still proxies SSH to host sshd on :22 (GPU-57)")
+			t.Error("certified VM render still proxies SSH to host sshd on :22")
 		}
 		if !strings.Contains(output, "-p 127.0.0.1:2222:22") {
-			t.Error("certified container sshd is not published on loopback :2222 (GPU-57)")
+			t.Error("certified container sshd is not published on loopback :2222")
 		}
 		if strings.Contains(output, "-p 22:22") {
-			t.Error("certified docker run still binds host :22 -- collides with host sshd (GPU-57)")
+			t.Error("certified docker run still binds host :22 -- collides with host sshd")
 		}
-		// GPU-57 defect 2: `docker run -d` prints a container ID even when the
+		// Defect 2: `docker run -d` prints a container ID even when the
 		// container fails to START (e.g. a port bind conflict leaves it
 		// "created" forever), so an existence check false-positives. The guard
 		// must poll for status=running, capture docker run stderr instead of
@@ -363,22 +363,22 @@ func TestRenderBootstrap_Normalization(t *testing.T) {
 		// driver-floor exit 90 idiom) so the instance is never published as a
 		// healthy certified env.
 		if !strings.Contains(output, `--filter "status=running"`) {
-			t.Error("certified container guard is not a liveness check (missing status=running filter, GPU-57)")
+			t.Error("certified container guard is not a liveness check (missing status=running filter)")
 		}
 		if !strings.Contains(output, "exit 91") {
-			t.Error("certified container-start failure does not exit 91 (GPU-57)")
+			t.Error("certified container-start failure does not exit 91")
 		}
 		if !strings.Contains(output, "/var/log/gpuai-certified-run.err") {
-			t.Error("certified docker run stderr is swallowed instead of captured (GPU-57)")
+			t.Error("certified docker run stderr is swallowed instead of captured")
 		}
 		// The certified image's sshd never materializes SSH_AUTHORIZED_KEYS on
 		// its own; bootstrap must install the keys into the running container
 		// or SSH through the tunnel is reachable-but-unauthenticatable.
 		if !strings.Contains(output, "/root/.ssh/authorized_keys") {
-			t.Error("certified bootstrap does not install SSH keys into the container (GPU-57)")
+			t.Error("certified bootstrap does not install SSH keys into the container")
 		}
 		if !strings.Contains(output, "SSH key install failed") {
-			t.Error("a failed certified key install does not degrade loudly (GPU-57)")
+			t.Error("a failed certified key install does not degrade loudly")
 		}
 	})
 
@@ -403,17 +403,17 @@ func TestRenderBootstrap_Normalization(t *testing.T) {
 		if strings.Contains(output, "docker run") {
 			t.Error("raw VM bootstrap must not docker run a certified image")
 		}
-		// GPU-57: non-certified renders keep SSH proxied to host sshd on :22
+		// Non-certified renders keep SSH proxied to host sshd on:22
 		// and must not carry any trace of the certified :2222 repoint.
 		if !strings.Contains(output, "localPort = 22") {
-			t.Error("raw VM render missing localPort = 22 for the SSH proxy (GPU-57)")
+			t.Error("raw VM render missing localPort = 22 for the SSH proxy")
 		}
 		if strings.Contains(output, "2222") {
-			t.Error("raw VM render contains '2222' -- certified SSH repoint leaked (GPU-57)")
+			t.Error("raw VM render contains '2222' -- certified SSH repoint leaked")
 		}
 	})
 
-	// (c) container-native: NONE of the normalization block (T-63-05).
+	// (c) container-native: NONE of the normalization block.
 	t.Run("container_native", func(t *testing.T) {
 		data := validFRPBootstrapData()
 		data.CertifiedImage = false
@@ -426,20 +426,20 @@ func TestRenderBootstrap_Normalization(t *testing.T) {
 			t.Error("container-native bootstrap must not install nvidia-container-toolkit")
 		}
 		if strings.Contains(output, "docker run") {
-			t.Error("container-native bootstrap must never nest Docker (Pitfall 1 / T-63-05)")
+			t.Error("container-native bootstrap must never nest Docker")
 		}
-		// GPU-57: container-native SSH stays on :22 (a provider's own -p 22:22
+		// Container-native SSH stays on:22 (a provider's own -p 22:22
 		// publish is a different, untouched path) -- no :2222 repoint here.
 		if !strings.Contains(output, "localPort = 22") {
-			t.Error("container-native render missing localPort = 22 for the SSH proxy (GPU-57)")
+			t.Error("container-native render missing localPort = 22 for the SSH proxy")
 		}
 		if strings.Contains(output, "2222") {
-			t.Error("container-native render contains '2222' -- certified SSH repoint leaked (GPU-57)")
+			t.Error("container-native render contains '2222' -- certified SSH repoint leaked")
 		}
 	})
 
 	// ValidateBootstrapData must reject shell metacharacters in the new fields
-	// (T-63-06) — the pinned image ref and driver floor flow into a rendered
+	// — the pinned image ref and driver floor flow into a rendered
 	// shell script, so an injected `$(...)` must be refused, not rendered.
 	t.Run("rejects_shell_metachars_in_pinned_ref", func(t *testing.T) {
 		data := validFRPBootstrapData()
@@ -480,7 +480,7 @@ func TestRenderBootstrap_BrandedPromptFallback(t *testing.T) {
 	}
 }
 
-// GPU-62: a provider welcome text can reach the customer via sshd's PRE-AUTH
+// A provider welcome text can reach the customer via sshd's PRE-AUTH
 // Banner (a separate channel from /etc/motd), so the bootstrap must overwrite the Banner target and
 // neutralize the sshd_config directive, or the provider name leaks on every
 // login over the FRP tunnel.
@@ -609,14 +609,14 @@ func TestRenderBootstrap_FRPVersionPin(t *testing.T) {
 	}
 }
 
-// TestRenderBootstrap_CertifiedGPULiveness pins the GPU-76 fix.
+// TestRenderBootstrap_CertifiedGPULiveness pins the in-container GPU liveness fix.
 //
 // Symptom: on a certified VM the container started fine (docker_up=true, the
 // instance published healthy) but every CUDA/NVML call INSIDE it failed with
 // "Failed to initialize NVML: Unknown Error" while the host's own nvidia-smi
 // was perfect.
 //
-// Root cause (reproduced live on a supplier RTX A6000, 2026-09-01, driver
+// Root cause (reproduced on an RTX A6000, driver
 // 580.126.09 / toolkit 1.18.1 / docker 29.1.5 / cgroup v2 + systemd cgroup
 // driver): `docker run --gpus all` leaves the container's GPU device
 // permission owned by the nvidia hook's cgroup entries, which are NOT part of
@@ -658,13 +658,13 @@ func TestRenderBootstrap_CertifiedGPULiveness(t *testing.T) {
 	t.Run("declares_gpu_devices_explicitly", func(t *testing.T) {
 		output := renderCertifiedVM(t)
 		if !strings.Contains(output, "GPU_DEVICE_FLAGS") {
-			t.Error("certified render does not enumerate GPU device nodes for docker run (GPU-76)")
+			t.Error("certified render does not enumerate GPU device nodes for docker run")
 		}
 		if !strings.Contains(output, "/dev/nvidia-caps/") {
-			t.Error("device enumeration misses /dev/nvidia-caps (MIG capability nodes) (GPU-76)")
+			t.Error("device enumeration misses /dev/nvidia-caps (MIG capability nodes)")
 		}
 		if !strings.Contains(output, "--gpus all $GPU_DEVICE_FLAGS") {
-			t.Error("certified docker run does not pass the enumerated --device flags alongside --gpus all (GPU-76)")
+			t.Error("certified docker run does not pass the enumerated --device flags alongside --gpus all")
 		}
 	})
 
@@ -673,24 +673,24 @@ func TestRenderBootstrap_CertifiedGPULiveness(t *testing.T) {
 	t.Run("in_container_nvml_probe_fails_loudly", func(t *testing.T) {
 		output := renderCertifiedVM(t)
 		if !strings.Contains(output, "docker exec gpuai-certified nvidia-smi") {
-			t.Error("certified render has no in-container nvidia-smi liveness probe (GPU-76)")
+			t.Error("certified render has no in-container nvidia-smi liveness probe")
 		}
 		if !strings.Contains(output, "certified_gpu_live") {
-			t.Error("certified render does not define/use a reusable in-container GPU liveness check (GPU-76)")
+			t.Error("certified render does not define/use a reusable in-container GPU liveness check")
 		}
 		// The probe must demote DOCKER_UP so control reaches the existing
-		// GPU-57 loud-failure branch rather than inventing a silent path.
+		// loud-failure branch rather than inventing a silent path.
 		if !strings.Contains(output, "in-container NVML") {
-			t.Error("GPU-dead certified container does not log the NVML failure loudly (GPU-76)")
+			t.Error("GPU-dead certified container does not log the NVML failure loudly")
 		}
 		if !strings.Contains(output, "exit 91") {
-			t.Error("certified failure path lost its exit 91 loud failure (GPU-57/GPU-76)")
+			t.Error("certified failure path lost its exit 91 loud failure")
 		}
 		// Called at least twice: once at container start, and once more after
 		// the post-launch systemd churn, immediately before the ready callback
 		// -- the callback is what publishes healthy.
 		if strings.Count(output, "certified_gpu_live") < 3 { // 1 definition + >=2 call sites
-			t.Errorf("in-container GPU liveness is not re-checked before the ready callback (GPU-76); occurrences=%d",
+			t.Errorf("in-container GPU liveness is not re-checked before the ready callback; occurrences=%d",
 				strings.Count(output, "certified_gpu_live"))
 		}
 	})
@@ -700,7 +700,7 @@ func TestRenderBootstrap_CertifiedGPULiveness(t *testing.T) {
 	t.Run("probe_gated_on_host_gpu_detection", func(t *testing.T) {
 		output := renderCertifiedVM(t)
 		if !strings.Contains(output, `"$GPU_INFO" != "nvidia-smi not found"`) {
-			t.Error("in-container GPU probe is not gated on host GPU detection -- a CPU-only certified VM would fail on it (GPU-76 / T-q76-03)")
+			t.Error("in-container GPU probe is not gated on host GPU detection -- a CPU-only certified VM would fail on it")
 		}
 	})
 
@@ -722,13 +722,13 @@ func TestRenderBootstrap_CertifiedGPULiveness(t *testing.T) {
 					t.Fatalf("RenderBootstrap failed: %v", err)
 				}
 				if strings.Contains(output, "GPU_DEVICE_FLAGS") {
-					t.Error("non-certified render leaked the certified GPU device enumeration (GPU-76)")
+					t.Error("non-certified render leaked the certified GPU device enumeration")
 				}
 				if strings.Contains(output, "certified_gpu_live") {
-					t.Error("non-certified render leaked the in-container GPU liveness probe (GPU-76)")
+					t.Error("non-certified render leaked the in-container GPU liveness probe")
 				}
 				if strings.Contains(output, "docker exec gpuai-certified") {
-					t.Error("non-certified render references the certified container (GPU-76)")
+					t.Error("non-certified render references the certified container")
 				}
 			})
 		}

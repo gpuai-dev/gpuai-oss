@@ -108,7 +108,7 @@ func TestRenderBootstrapTerminalMirror(t *testing.T) {
 }
 
 // TestValidateTerminal asserts the render-boundary guards for the console
-// fields: MD-04 credential requirement (frp treats an empty httpPassword as
+// fields: the credential requirement (frp treats an empty httpPassword as
 // "no auth" — an unauthenticated root shell), port range, the app-port
 // collision, and the mirror-URL / version character guards.
 func TestValidateTerminal(t *testing.T) {
@@ -127,10 +127,10 @@ func TestValidateTerminal(t *testing.T) {
 		t.Errorf("valid terminal bootstrap rejected: %v", err)
 	}
 	if err := ValidateBootstrapData(mk(func(d *BootstrapData) { d.AppBasicAuthPass = "" })); err == nil {
-		t.Error("terminal without basic-auth password accepted; want error (MD-04)")
+		t.Error("terminal without basic-auth password accepted; want error")
 	}
 	if err := ValidateBootstrapData(mk(func(d *BootstrapData) { d.AppBasicAuthUser = "" })); err == nil {
-		t.Error("terminal without basic-auth user accepted; want error (MD-04)")
+		t.Error("terminal without basic-auth user accepted; want error")
 	}
 	if err := ValidateBootstrapData(mk(func(d *BootstrapData) { d.TerminalPort = 70000 })); err == nil {
 		t.Error("out-of-range TerminalPort accepted; want error")

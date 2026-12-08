@@ -7,7 +7,7 @@ import (
 )
 
 // recordingHandler captures slog records so the tests can assert on the ALERT
-// LINES, which are the alert (ALRT-02): a log-based alert matches the exact
+// LINES, which are the alert: a log-based alert matches the exact
 // message string, so an assertion on the string is an assertion on the pager.
 type recordingHandler struct {
 	mu      sync.Mutex

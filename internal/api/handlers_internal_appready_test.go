@@ -1,20 +1,17 @@
-// Wave 2 production test (Plan 31-08, TMPL-10 app_ready gate). The Wave 0
-// build tag was dropped by Plan 08, which landed the app_ready gate on POST
-// /internal/instances/{id}/ready and its in-memory DB seam (readyCallbackStore
-// + newReadyHandlerForTest).
+// Tests for the app_ready gate on POST /internal/instances/{id}/ready, run
+// through its in-memory DB seam (readyCallbackStore + newReadyHandlerForTest).
 //
 // The gates: for a kind=service (template) instance, the ready callback only
 // flips booting→running when the bootstrap reports {"app_ready":"true"}. A
 // "false" body is an idempotent retry (200, no transition). ALL instances
-// additionally defer on an explicit {"tunnel_up":"false"} (RAWREADY — running
+// additionally defer on an explicit {"tunnel_up":"false"} (running
 // must imply the FRP tunnel is registered); an absent tunnel_up stays
 // permissive for legacy bootstraps.
 //
-// References (Wave 2 production symbols this file pins, by the names Plan
-// 06/08 commit to):
-//   - db.Instance.TemplateID *string                      — set for template deploys (Plan 06)
-//   - api.readyCallbackStore interface                     — the ready-handler DB seam (Plan 08)
-//   - api.newReadyHandlerForTest(readyCallbackStore) *Server — test constructor (Plan 08)
+// References (production symbols this file pins):
+//   - db.Instance.TemplateID *string                      — set for template deploys
+//   - api.readyCallbackStore interface                     — the ready-handler DB seam
+//   - api.newReadyHandlerForTest(readyCallbackStore) *Server — test constructor
 
 package api
 
@@ -29,27 +26,25 @@ import (
 	"github.com/gpuai-dev/gpuai-oss/internal/db"
 )
 
-// fakeReadyStore satisfies the ready-handler DB seam Plan 08 declares. It
+// fakeReadyStore satisfies the ready-handler DB seam. It
 // records SetInstanceRunning invocations so the gate can be asserted without a
 // live Postgres.
 type fakeReadyStore struct {
 	mu             sync.Mutex
 	inst           *db.Instance
 	setRunningCall int
-	// envReport captures the Phase 63 bootstrap environment report
+	// envReport captures the bootstrap environment report
 	// (driver_version, cuda_version, certified_image_digest, docker_up) that
 	// the ready callback is expected to persist. RecordReadyReport is the seam
-	// Wave 2 wires the handler to; until then this stays nil so
-	// TestReadyCallback_EnvReport runs RED (values never land).
+	// the handler writes it through; it stays nil until a report lands.
 	envReport map[string]string
 }
 
-// RecordReadyReport is the Phase 63 env-report seam. The production ready
-// handler will call it to persist the certified-image / driver / cuda / docker
-// telemetry the bootstrap posts alongside the tunnel_up/app_ready signals. It
-// is intentionally NOT part of the readyCallbackStore interface yet — Wave 2
-// widens the seam; for now the method exists only so the RED test can pin the
-// expected shape.
+// RecordReadyReport is the env-report seam. The production ready handler
+// calls it to persist the certified-image / driver / cuda / docker telemetry
+// the bootstrap posts alongside the tunnel_up/app_ready signals. It is
+// intentionally NOT part of the readyCallbackStore interface: the handler
+// discovers it through the optional readyReportRecorder interface.
 func (f *fakeReadyStore) RecordReadyReport(_ context.Context, _ string, report map[string]string) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -79,7 +74,7 @@ func ptr(s string) *string { return &s }
 
 // fireReady invokes the ready handler with the given instance + JSON body and
 // returns the recorder. newReadyHandlerForTest builds a minimal *Server whose
-// ready handler reads from the fake store (Plan 08 entrypoint).
+// ready handler reads from the fake store (entrypoint).
 func fireReady(t *testing.T, store *fakeReadyStore, instID, body string) *httptest.ResponseRecorder {
 	t.Helper()
 	s := newReadyHandlerForTest(store)
@@ -153,7 +148,7 @@ func TestInstanceReadyAppGate_RawInstance(t *testing.T) {
 	}
 }
 
-// TestInstanceReadyTunnelGate_False asserts the RAWREADY gate: a raw instance
+// TestInstanceReadyTunnelGate_False asserts the tunnel-readiness gate: a raw instance
 // whose bootstrap reports tunnel_up=false (the gateway SSH port probe failed)
 // does NOT transition but returns 200, so the bootstrap's background re-probe
 // can re-POST once the tunnel registers.
@@ -193,13 +188,12 @@ func TestInstanceReadyTunnelGate_True(t *testing.T) {
 	}
 }
 
-// TestReadyCallback_EnvReport (Phase 63, D-63-07) asserts the ready callback
+// TestReadyCallback_EnvReport asserts the ready callback
 // accepts and persists the bootstrap's environment report: the certified-image
 // bootstrap posts driver_version, cuda_version, certified_image_digest and
 // docker_up alongside the existing tunnel_up/app_ready signals, and those values
 // must land on the instance ready record (asserted here via the readyCallbackStore
-// double). RED until Wave 2 wires handleInstanceReady to record the report — the
-// current handler ignores the extra fields, so store.envReport stays empty.
+// double).
 func TestReadyCallback_EnvReport(t *testing.T) {
 	store := &fakeReadyStore{inst: &db.Instance{
 		InstanceID: "gpu-env1",

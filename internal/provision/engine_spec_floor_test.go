@@ -9,12 +9,12 @@ import (
 	"github.com/gpuai-dev/gpuai-oss/internal/provider"
 )
 
-// The engine half of RAM-01. The adapters have their own coverage; what these
+// The engine half of the spec floor. The adapters have their own coverage; what these
 // tests lock down is the GATE — the decision about whether an advertised spec is
 // sound enough to become a hard placement constraint.
 //
-// This was found untested by review: mutating the gate to always forward, or
-// deleting the per-iteration clear, left the entire suite green. Both mutations
+// The gate needs direct tests: mutating it to always forward, or deleting the
+// per-iteration clear, otherwise leaves the entire suite green. Both mutations
 // reintroduce a defect that takes an in-stock SKU dark, so the boolean deserves
 // direct coverage rather than inheriting it from adapter tests.
 

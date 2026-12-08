@@ -1,4 +1,4 @@
-// Phase 64 (D-64-01) tests for the certified:<framework> environment grammar
+// Tests for the certified:<framework> environment grammar
 // and the engine's framework image resolution. resolveEnvironment is the trust
 // boundary: the pinned ref always comes from the server-controlled manifest —
 // a framework the manifest cannot resolve (unknown, uncovered variant, or
@@ -97,8 +97,7 @@ func TestResolveEnvironment_Framework(t *testing.T) {
 
 	// marketco is container-native too: certified frameworks must take the adapter
 	// image override path, never the nested-docker VM path (which the marketco
-	// adapter can't run — it silently boots its stock default image instead;
-	// live-caught on demo 2026-07-16).
+	// adapter can't run — it silently boots its stock default image instead).
 	res, err = e.resolveEnvironment(ProvisionRequest{Environment: "certified:pytorch"}, "marketco", "b200")
 	if err != nil {
 		t.Fatalf("certified:pytorch on marketco/b200: %v", err)

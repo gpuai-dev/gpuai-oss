@@ -9,7 +9,7 @@ import (
 // siblingOffer builds one cache row for a /v1/pricing merge test. Every field
 // except price, specs and the pin token is shared, so the rows are
 // customer-INDISTINGUISHABLE (identical pricingOfferKey) while being different
-// underlying products — the shape GPU-55 makes the offering id express.
+// underlying products — the shape the offering id is made to express.
 func siblingOffer(offeringID string, price float64, vcpu, ramGB, available int) availability.AvailableOffering {
 	return availability.AvailableOffering{
 		GPUModel:       "rtx_a6000",
@@ -29,11 +29,11 @@ func siblingOffer(offeringID string, price float64, vcpu, ramGB, available int) 
 	}
 }
 
-// TestPricing_PriceTiedSiblingsSingleRowAndPricedPin — the GPU-55 catalog-side
+// TestPricing_PriceTiedSiblingsSingleRowAndPricedPin — the catalog-side
 // blast-radius contract for /v1/pricing.
 //
 // Folding UpstreamGPUID into the offering id splits price-tied sibling products
-// (one supplier's gpu_4x_A6000_high_perf vs gpu_4x_a6000; another's A100 PCIe vs
+// (one supplier's large and plain 4-GPU plans; another's A100 PCIe vs
 // A100-SXM4; separate vultr plans / deploy ids) into DISTINCT ids where
 // they previously shared one. Two invariants must survive that:
 //

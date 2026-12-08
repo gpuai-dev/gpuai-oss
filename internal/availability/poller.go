@@ -26,8 +26,8 @@ type Poller struct {
 	probeTimeout time.Duration
 	markupFor    func(providerName string) float64
 	// costDiscountFor resolves a provider's partner cost discount percentage
-	// (wired via WithCostDiscountFor; serve.go resolves it DB-over-env through
-	// the admin.Store seam, so a Suppliers-panel edit moves this within ~30s):
+	// (wired via WithCostDiscountFor; serve.go resolves it at runtime, so a
+	// settings change takes effect within one poll cycle):
 	// the amount a partner invoices us BELOW the list price their API reports.
 	//
 	// Since v85 it is the BASIS retail is computed from, not merely a rebased
@@ -42,8 +42,7 @@ type Poller struct {
 	// bare wholesale — degraded means "never below cost", not "no floor".
 	minRetailMarkupPct float64
 	// minMarkupFor resolves the PER-PROVIDER retail-floor margin percentage
-	// (admin.Store.MinMarginPctFor, wired via WithMinRetailMarkupFor; serve.go
-	// always wires it). It may return NEGATIVE values — the per-supplier LOSS
+	// (wired via WithMinRetailMarkupFor; serve.go always wires it). It may return NEGATIVE values — the per-supplier LOSS
 	// FLOOR, an operator's explicit sanction to publish that supplier's rows
 	// below cost by at most that much. nil (struct-literal test pollers) falls
 	// back to the scalar minRetailMarkupPct above, which can never be negative.
@@ -105,11 +104,11 @@ type Poller struct {
 	lastGood   map[string]lastGoodSnapshot
 	// now is the retention clock; nil means time.Now (tests inject a fake).
 	now func() time.Time
-	// manifest is the pinned-base-environment source (Phase 63). Optional and
+	// manifest is the pinned-base-environment source. Optional and
 	// currently a reachability seam only — the cache-write stamp is derived from
-	// provider classification, not the manifest — but threading it here lets a
-	// later wave resolve per-GPU driver floors / certified image refs during the
-	// poll without another constructor change. nil is safe.
+	// provider classification, not the manifest — but threading it here lets
+	// the poll resolve per-GPU driver floors / certified image refs later
+	// without another constructor change. nil is safe.
 	manifest *manifest.Manifest
 }
 
@@ -182,7 +181,7 @@ func WithPlacementMemory(m *PlacementMemory) PollerOption {
 // WithFundingGate injects the provider-level "account unfunded" circuit
 // (fundinggate.go). While a provider is suspended its offerings are left out of
 // the catalog: we cannot place anything there, so advertising it only converts
-// customers into refused launches (the 2026-09-21→23 incident). Read-only here
+// customers into refused launches. Read-only here
 // — tripping is the engine's and the balance poller's job.
 func WithFundingGate(g *FundingGate) PollerOption {
 	return func(p *Poller) { p.fundingGate = g }
@@ -208,7 +207,7 @@ func WithDisabledCheck(fn func(providerName string) bool) PollerOption {
 	return func(p *Poller) { p.isDisabled = fn }
 }
 
-// WithManifest injects the pinned-base-environment manifest (Phase 63). nil (the
+// WithManifest injects the pinned-base-environment manifest. nil (the
 // zero value) leaves the poller manifest-less, keeping struct-literal test
 // pollers usable.
 func WithManifest(m *manifest.Manifest) PollerOption {
@@ -230,10 +229,10 @@ func WithMinRetailMarkup(pct float64) PollerOption {
 }
 
 // WithMinRetailMarkupFor sets the per-provider retail-floor resolver
-// (admin.Store.MinMarginPctFor; serve.go always wires it, DB-over-env). Unlike
+// (serve.go always wires it). Unlike
 // WithMinRetailMarkup this resolver's values are trusted INCLUDING negatives —
 // a negative per-supplier floor is the operator's deliberate loss sanction
-// (the Suppliers panel's min_margin_pct knob), not a misconfiguration. When
+// (a per-supplier minimum-margin setting), not a misconfiguration. When
 // set it takes precedence over the scalar floor for every provider; nil keeps
 // struct-literal test pollers on the scalar/zero-value behavior.
 func WithMinRetailMarkupFor(fn func(providerName string) float64) PollerOption {
@@ -254,7 +253,7 @@ func (p *Poller) minMarkupPctFor(name string) float64 {
 }
 
 // WithCostDiscountFor sets the per-provider partner cost-discount resolver
-// (serve.go always wires it, DB-over-env via admin.Store). Leaving it unset
+// (serve.go always wires it). Leaving it unset
 // keeps struct-literal test pollers usable and degrades to "no discount", i.e.
 // pricing off the provider's list basis — the safe direction, since a list
 // basis is always >= a true-cost one, so an unwired resolver over-prices rather
@@ -583,16 +582,16 @@ func (p *Poller) collectOfferings(ctx context.Context) ([]AvailableOffering, []S
 				costDiscountPct = p.costDiscountFor(name)
 			}
 			// Per-provider retail floor — may be NEGATIVE (a sanctioned loss
-			// floor set in the Suppliers panel). Resolved once per provider per
+			// floor the operator set). Resolved once per provider per
 			// cycle, like the markup and discount above.
 			minMarkupPct := p.minMarkupPctFor(name)
 			converted := make([]AvailableOffering, 0, len(offerings))
 			staffConverted := make([]StaffOffering, 0, len(offerings))
 			// Floor-engagement tally for this provider's cycle: ops needs to
 			// know a provider's configured markup prices at or below cost, but
-			// once per provider per cycle — the old per-offer warn inside
-			// ToAvailableOffering emitted 12.8k lines/hour for one 0%-markup
-			// provider with ~190 offers. Deliberate scope: only rows the
+			// once per provider per cycle — a per-offer warn inside
+			// ToAvailableOffering would repeat the same fact for every offer
+			// on every cycle. Deliberate scope: only rows the
 			// catalog admits are tallied (spot/RegionUnknown drops don't
 			// count), and retained last-known-good rows never re-warn — their
 			// last live cycle already did.
@@ -613,7 +612,7 @@ func (p *Poller) collectOfferings(ctx context.Context) ([]AvailableOffering, []S
 				listed = make(map[string]ListedOffering, len(offerings))
 			}
 			for _, o := range offerings {
-				// TEMPORARY (2026-07): spot/interruptible capacity disabled
+				// TEMPORARY: spot/interruptible capacity disabled
 				// sitewide — too unreliable. Drop every spot offer before it
 				// reaches the cache, so it never hits the API or the frontend
 				// (the spot UI self-hides when no spot rows exist). Provider-
@@ -629,7 +628,7 @@ func (p *Poller) collectOfferings(ctx context.Context) ([]AvailableOffering, []S
 				// of this (provider, gpu_type) kept dying at boot, so the
 				// provider's advertised stock is not trusted — the row
 				// vanishes from the CUSTOMER catalog like zero stock
-				// (GPU-108: a provider listed A100 capacity its scheduler
+				// (a provider listed A100 capacity its scheduler
 				// could not place). Sheddable, not State != Healthy, and the
 				// distinction is load-bearing: hiding is bounded by the
 				// cooldown. Once it elapses the row RETURNS even before any
@@ -638,7 +637,7 @@ func (p *Poller) collectOfferings(ctx context.Context) ([]AvailableOffering, []S
 				// would otherwise never win an auto-select probe and stay
 				// dark until a restart. Post-cooldown customer launches are
 				// the probes; a failure re-trips (another cooldown of
-				// hiding), a success heals, and the #846 failover shields
+				// hiding), a success heals, and the upstream-terminal failover shields
 				// whoever probed. Read-only on purpose — promotion to
 				// half-open belongs to the engine's Allow at placement.
 				//
@@ -728,7 +727,7 @@ func (p *Poller) collectOfferings(ctx context.Context) ([]AvailableOffering, []S
 				sort.Strings(types)
 				// Warn, not Debug: a suppressed SKU means real customer
 				// launches died on capacity the provider still advertises —
-				// this line is the ops alert GPU-108 found missing.
+				// this line is the ops alert for that condition.
 				p.logger.Warn("launch-outcome breaker suppressing catalog offerings",
 					slog.String("provider", name),
 					slog.Int("offerings", suppressedCount),

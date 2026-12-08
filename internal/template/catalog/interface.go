@@ -1,6 +1,5 @@
-// Package catalog is the deployable-application template catalog — a
-// byte-for-byte structural clone of internal/inference/catalog (CAT-06
-// precedent). It loads an operator-curated templates.json (one entry per
+// Package catalog is the deployable-application template catalog.
+// It loads an operator-curated templates.json (one entry per
 // deployable app: ComfyUI, vLLM, …), validates each spec at load, and exposes
 // an atomic-reload read surface for the public GET /v1/templates API.
 //
@@ -13,7 +12,7 @@
 // reference for the SIGHUP goroutine; the read-path consumers receive the
 // interface. This split keeps the contract minimal (2 methods) and avoids
 // forcing a future DBCatalog to invent a fake Reload — same rationale as the
-// inference catalog's ModelCatalog (CAT-06 forward-compat).
+// inference catalog's ModelCatalog (forward-compat).
 package catalog
 
 // TemplateCatalog is the read-path interface the public templates handler

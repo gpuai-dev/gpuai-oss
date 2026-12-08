@@ -14,7 +14,7 @@ import (
 
 // newOperationsTestPool gates Postgres-backed tests on DATABASE_TEST_URL,
 // matching the existing pattern in api_keys_test.go and instances_test.go.
-// CI sets the env var via the public-api workflow (Plan 18-03); a local
+// CI sets the env var via the public-api workflow; a local
 // `go test` without the var skips the test rather than failing.
 func newOperationsTestPool(t *testing.T) *db.Pool {
 	t.Helper()

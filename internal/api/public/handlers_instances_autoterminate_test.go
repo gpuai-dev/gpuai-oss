@@ -1,4 +1,4 @@
-// Tests for auto_terminate_hours on POST /v1/instances (GPU-60):
+// Tests for auto_terminate_hours on POST /v1/instances:
 //
 //   - bounds    → 422 validation_failed for 0, negative and over-ceiling values
 //   - threading → the value reaches the engine as ProvisionRequest.AutoTerminateHours

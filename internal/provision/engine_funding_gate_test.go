@@ -12,7 +12,7 @@ import (
 	"github.com/gpuai-dev/gpuai-oss/internal/provider"
 )
 
-// --- account-unfunded circuit (2026-09-21→23 empty-supplier incident) ---
+// --- account-unfunded circuit ---
 
 // unfundedErr is the shape an adapter returns when OUR account at the supplier
 // has no money: a wrapped provider.ErrAccountUnfunded.
@@ -20,7 +20,7 @@ func unfundedErr() error {
 	return fmt.Errorf("create instance: HTTP 400: {\"error\":\"insufficient_credit\"}: %w", provider.ErrAccountUnfunded)
 }
 
-// TestWalk_UnfundedSkipsRestOfProviderAndTripsGate — the incident shape. The
+// TestWalk_UnfundedSkipsRestOfProviderAndTripsGate — the core shape. The
 // three cheapest candidates are all on the empty supplier; without the circuit
 // the bounded 3-attempt walk spends every attempt on doomed creates and the
 // launch fails even though a funded supplier had stock. With it, the first

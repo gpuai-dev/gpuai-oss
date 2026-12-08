@@ -3,9 +3,9 @@ package health
 // Tunnel veto: the machine's word against the provider's.
 //
 // handleNonSpotFailure fails a running instance once the provider's status API
-// reports it terminated/exited/error. Provider status APIs lag and flap: on
-// 2026-10-06 an RTX 3090 was failed 130s into a session while SSH through the
-// tunnel answered with an unchanged boot ID. So while a running instance's
+// reports it terminated/exited/error. Provider status APIs lag and flap: one
+// can report an instance gone shortly into a session while SSH through the
+// tunnel still answers with an unchanged boot ID. So while a running instance's
 // sshd answers through our own FRP gateway, the monitor keeps it (the veto).
 //
 // The veto is bounded. sshd answering proves the host is up, not that the GPU

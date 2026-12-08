@@ -7,11 +7,11 @@ import (
 	"time"
 )
 
-// market_types.go owns the phase-86 GPU Market contracts: the row shape of the
+// market_types.go owns the GPU Market contracts: the row shape of the
 // 15-minute price/stock series (MarketSupply) and the narrow store seam the
 // poller writes it through (MarketHistoryStore).
 //
-// PRIVACY, defense-by-omission (D-04) — the same discipline AvailableOffering
+// PRIVACY, defense-by-omission — the same discipline AvailableOffering
 // documents in types.go, extended to durable storage: no field naming the
 // provider / upstream / supplier a row came from exists here. PRIVACY_CI_ALLOW
 // Identity therefore cannot leak through json.Marshal, through a future
@@ -22,13 +22,13 @@ import (
 //
 // The repo-wide TestPrivacyCIGuard does NOT scan this package (it names
 // internal/availability in its own EXCLUDED list), so the mechanical
-// enforcement for this file is TestMarketPrivacy in internal/privacy
-// (D-26). Adding a field here that names a source will fail that test.
+// enforcement for this file is TestMarketPrivacy in internal/privacy.
+// Adding a field here that names a source will fail that test.
 //
-// Deliberately NOT a widening of ModelSupply / HistoryStore in history.go
-// (D-01): that hourly, model-only rollup is shared with the admin Key Metrics
-// supply panel, and a customer-facing feature must not be able to change the
-// primary key of an internal ops surface.
+// Deliberately NOT a widening of ModelSupply / HistoryStore in history.go:
+// that hourly, model-only rollup is shared with operator reporting, and a
+// customer-facing feature must not be able to change the primary key of an
+// internal ops surface.
 
 // MarketSupply is the market state for ONE (GPUModel, Region, CapacityClass)
 // key at one 15-minute bucket: the floor per-GPU-hour price we can actually
@@ -43,12 +43,12 @@ type MarketSupply struct {
 	Region        string
 	CapacityClass string // "secure" | "community" — an attribute, never identity.
 
-	// PricePerGPUHour is THE series value (D-05): the floor per-GPU-hour rate
+	// PricePerGPUHour is THE series value: the floor per-GPU-hour rate
 	// for this bucket, computed at WRITE time from the whole-node catalog
 	// price ÷ GPUCount. AvailableOffering.PricePerHour is a WHOLE-NODE price;
-	// storing it raw would mix 1-GPU and 8-GPU rates into a single "floor" and
-	// reproduce the bug #830 fixed on /pricing/comparison. Dividing on read is
-	// exactly the shape that shipped −184% savings to production.
+	// storing it raw would mix 1-GPU and 8-GPU rates into a single "floor".
+	// Dividing on read leaves every reader a chance to compare a whole-node
+	// rate against a per-GPU one.
 	PricePerGPUHour float64
 
 	// ClusterSize is the node shape this row describes — how many GPUs are on
@@ -65,7 +65,7 @@ type MarketSupply struct {
 	ClusterSize int
 
 	// NodePricePerHour and GPUCount are CONTEXT for how PricePerGPUHour was
-	// derived (D-05 / D-09), populated only when GPUCount > 1. They are not a
+	// derived, populated only when GPUCount > 1. They are not a
 	// parallel authoritative figure — nothing has to stay equal to anything.
 	// Readers use them for the "(from an 8-GPU node)" qualifier so a derived
 	// rate is never rendered as if it were single-GPU rentable.
@@ -76,8 +76,8 @@ type MarketSupply struct {
 	// this bucket; OfferCount is how many distinct offerings contributed it.
 	//
 	// A zero AvailableCount means genuinely sold out. "We did not successfully
-	// sample" is encoded as NO ROW — two states, two row shapes, never a flag
-	// (D-06). Callers must not synthesize a zero row to fill a gap: that
+	// sample" is encoded as NO ROW — two states, two row shapes, never a flag.
+	// Callers must not synthesize a zero row to fill a gap: that
 	// records a phantom stockout and blames supply for our own outage.
 	AvailableCount int64
 	OfferCount     int
@@ -92,7 +92,7 @@ type MarketSupply struct {
 // nil is a supported state: a poller without a market store simply records
 // nothing.
 //
-// PruneMarketHistory is DELETE-ONLY (D-03). There is no thin-to-hourly
+// PruneMarketHistory is DELETE-ONLY. There is no thin-to-hourly
 // rewrite: a job that REWRITES history is a correctness liability on the exact
 // data being sold as a trust asset, and downsampling belongs at query time.
 type MarketHistoryStore interface {

@@ -1,7 +1,6 @@
-// Wave 2 production test (Plan 31-08, TMPL-10 / Pitfall 5 two-writer race).
-// The Wave 0 build tag was dropped by Plan 08, which landed the template-aware
-// booting transition (progressStatusStep) + its engine DB seam
-// (progressStatusStore + newEngineForTest).
+// Two-writer race test for the template-aware booting transition
+// (progressStatusStep) and its engine DB seam (progressStatusStore +
+// newEngineForTest).
 //
 // The two-writer race: for a template (service) instance, the poll loop must
 // NOT flip booting→running on status.IP (writer #1). It must leave the
@@ -9,12 +8,11 @@
 // so the customer's deploy URL only goes live once the app is actually
 // listening. A raw instance keeps today's behavior (IP flips to running).
 //
-// References (Wave 2 production symbols this file pins, by the names Plan
-// 06/08 commit to):
-//   - db.Instance.TemplateID *string                 — set for template deploys (Plan 06)
-//   - provision.progressStatusStore interface         — the engine poll-loop DB seam (Plan 08)
-//   - provision.newEngineForTest(progressStatusStore) — test constructor (Plan 08)
-//   - (*Engine).progressStatusStep(ctx, instanceID, status) — one poll iteration (Plan 08)
+// References (production symbols this file pins):
+//   - db.Instance.TemplateID *string                 — set for template deploys
+//   - provision.progressStatusStore interface         — the engine poll-loop DB seam
+//   - provision.newEngineForTest(progressStatusStore) — test constructor
+//   - (*Engine).progressStatusStep(ctx, instanceID, status) — one poll iteration
 
 package provision
 
@@ -28,7 +26,7 @@ import (
 )
 
 // spyProgressStore records whether SetInstanceRunning / SetInstanceUpstreamIP
-// were called, satisfying the engine poll-loop DB seam Plan 08 declares.
+// were called, satisfying the engine poll-loop DB seam.
 // GetInstance returns the scripted instance; SetInstanceRunning flips a flag
 // and returns updated=true.
 type spyProgressStore struct {

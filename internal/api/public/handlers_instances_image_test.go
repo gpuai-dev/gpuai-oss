@@ -1,6 +1,6 @@
 package public_test
 
-// Custom-image launch tests (custom-images Phase 1): the `image` field's
+// Custom-image launch tests: the `image` field's
 // exclusivity gates, the imageref 400 format gate, the registry pre-flight's
 // error mapping (422 / 502), and the exact threading contract into the
 // provision request (digest-pinned ref, CustomerImage flag, Entrypoint/Cmd,
@@ -218,7 +218,7 @@ func TestHandleCreateInstance_ImageHappyPathThreading(t *testing.T) {
 	if len(got.Env) != 2 || got.Env[0].Key != "HF_TOKEN" || got.Env[1].Key != "MODEL" {
 		t.Errorf("Env: got %+v, want sorted [HF_TOKEN MODEL]", got.Env)
 	}
-	// Phase 1 contract: no ports, no template, no app port.
+	// Base contract: no ports, no template, no app port.
 	if len(got.Ports) != 0 || got.TemplateID != nil || got.AppPort != 0 {
 		t.Errorf("unexpected template-shaped fields: ports=%v template=%v appPort=%d", got.Ports, got.TemplateID, got.AppPort)
 	}

@@ -25,13 +25,13 @@ func RequestIDFromContext(ctx context.Context) string {
 
 // RequestIDMiddleware honors a caller-supplied X-Request-Id header (up to
 // 128 chars) or mints a fresh one. The id is set on the response header
-// (D-12) and injected into the request context so handlers and writeProblem
+// and injected into the request context so handlers and writeProblem
 // can include it in payload bodies.
 //
 // Legacy /api/* + /v1/* (non-inference) callers use this entry point; ids
-// are 32-char hex. The inference chain (Plan 20-07) uses
+// are 32-char hex. The inference chain uses
 // RequestIDMiddlewareWithPrefix("gpuai_inf_") instead so OpenAI SDKs see
-// the gpuai_inf_ prefix in error messages (SERV-09).
+// the gpuai_inf_ prefix in error messages.
 func RequestIDMiddleware(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		id := r.Header.Get("X-Request-Id")
@@ -58,7 +58,7 @@ func mintRequestID() string {
 // RequestIDMiddlewareWithPrefix returns middleware that always mints a
 // fresh id with the given prefix — caller-supplied X-Request-Id headers
 // are IGNORED so the prefix invariant cannot be broken by clients.
-// SERV-09: inference routes use prefix "gpuai_inf_" so OpenAI SDKs surface
+// Inference routes use prefix "gpuai_inf_" so OpenAI SDKs surface
 // the id with our distinct namespace.
 func RequestIDMiddlewareWithPrefix(prefix string) func(http.Handler) http.Handler {
 	return func(next http.Handler) http.Handler {

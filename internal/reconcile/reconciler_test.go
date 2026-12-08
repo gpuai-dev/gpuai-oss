@@ -15,9 +15,8 @@ import (
 // provision.generateInstanceID mints and every adapter sets as the upstream
 // Name — so the reconciler's parseOurInstanceID safety guard (util.go)
 // recognizes the instance as ours and the guarded action path runs. A name
-// that isn't this exact format is skipped entirely (tenant-isolation backstop,
-// Anti-Pattern in 32-RESEARCH).
-const ourInstanceID = "gpu-207db644"
+// that isn't this exact format is skipped entirely (tenant-isolation backstop).
+const ourInstanceID = "gpu-0a1b2c3d"
 
 const testProviderName = "fake"
 
@@ -188,7 +187,7 @@ func TestRunOnce_Orphan_DryRunLogsOnly(t *testing.T) {
 }
 
 // TestRunOnce_Orphan_TOCTOU exercises the orphan-pass freshness re-check that
-// closes the 2026-06-26 prod incident: ListReconcilableInstances snapshots the
+// closes a snapshot race: ListReconcilableInstances snapshots the
 // DB at tick start, but ListProvisioned runs seconds later. A provision that
 // created its upstream resource (and row) in that gap looks orphaned against the
 // stale snapshot. The reaper must re-read fresh and skip a live row — never
@@ -266,7 +265,7 @@ func TestRunOnce_Orphan_TOCTOU(t *testing.T) {
 
 // TestRunOnce_Ghost_StaysDryRunInEnforce: an active DB row whose upstream
 // returns not-found is a GHOST. With ghostDryRun=true the GHOST action is
-// suppressed EVEN when the global dryRun is false (D-04 / Pitfall 2). Flipping
+// suppressed EVEN when the global dryRun is false. Flipping
 // ghostDryRun=false (dryRun still false) proves the override is what gates it.
 func TestRunOnce_Ghost_StaysDryRunInEnforce(t *testing.T) {
 	ghostRow := db.Instance{
@@ -308,7 +307,7 @@ func TestRunOnce_Ghost_StaysDryRunInEnforce(t *testing.T) {
 	})
 }
 
-// TestStatsSnapshot: RunOnce populates the read-only StatsSnapshot (RECON-01),
+// TestStatsSnapshot: RunOnce populates the read-only StatsSnapshot,
 // and a Snapshot() taken before any RunOnce is the zero value. The snapshot
 // mirrors the same orphan/ghost/stuck counts the local reconcileStats computes
 // and reports rows_examined == the seeded DB row count.
@@ -435,7 +434,7 @@ func stuckErrorRow() db.Instance {
 }
 
 // TestRunOnce_StuckError_RetriesViaEngine: a DB row in `error` whose upstream is
-// still alive is STUCK-ERROR — the state of a 13h production leak. In
+// still alive is STUCK-ERROR — the state a leaked upstream sits in. In
 // enforce mode the reconciler re-drives the FULL engine terminate path
 // (Terminator, error→stopping is legal) so a success closes the row + billing,
 // NOT a bare upstream re-fire that would leave the row parked in error.
@@ -476,7 +475,7 @@ func TestRunOnce_StuckError_DryRunObservesOnly(t *testing.T) {
 // TestRunOnce_StuckError_GoneUpstreamIsGhostNotStuck: an `error` row whose
 // upstream is already gone flows to the GHOST class, not STUCK. Inside the
 // errorGhostFinalizeGrace window (this row entered error 30 min ago) it is
-// still log-only — the customer's error card stays up (GPU-41).
+// still log-only — the customer's error card stays up.
 func TestRunOnce_StuckError_GoneUpstreamIsGhostNotStuck(t *testing.T) {
 	term := &fakeTerminator{}
 	prov := &fakeProvider{statusByUpstream: map[string]fakeStatus{
@@ -500,7 +499,7 @@ func TestRunOnce_StuckError_GoneUpstreamIsGhostNotStuck(t *testing.T) {
 
 // agedErrorGhostRow is stuckErrorRow past the errorGhostFinalizeGrace window:
 // the reaper flipped it to `error` two hours ago and its upstream is gone —
-// the exact dead hand-off from the 2026-07-30 gpu-c49fe16d ticket (GPU-41).
+// a dead hand-off nothing else would finalize.
 func agedErrorGhostRow() db.Instance {
 	row := stuckErrorRow()
 	row.CreatedAt = time.Now().Add(-3 * time.Hour)
@@ -510,7 +509,7 @@ func agedErrorGhostRow() db.Instance {
 
 // TestRunOnce_ErrorGhost_FinalizedAfterGrace: past the grace window, an
 // `error` row with a dead upstream is finalized through the FULL engine path
-// EVEN under GhostDryRun (GPU-41) — the health monitor never scans error rows,
+// EVEN under GhostDryRun — the health monitor never scans error rows,
 // so no other component can double-act, and without this nothing ever
 // finalizes a reaped deploy.
 func TestRunOnce_ErrorGhost_FinalizedAfterGrace(t *testing.T) {
@@ -535,7 +534,7 @@ func TestRunOnce_ErrorGhost_FinalizedAfterGrace(t *testing.T) {
 }
 
 // TestRunOnce_ErrorGhost_GlobalDryRunStillObserves: the global dry-run gate
-// outranks the GPU-41 error-row exemption — an aged error ghost is still
+// outranks the error-row exemption — an aged error ghost is still
 // log-only when DryRun is on.
 func TestRunOnce_ErrorGhost_GlobalDryRunStillObserves(t *testing.T) {
 	term := &fakeTerminator{}
@@ -628,10 +627,10 @@ func TestRunOnce_StuckRepeat_EscalatesAfterConsecutivePasses(t *testing.T) {
 	}
 }
 
-// stoppingGhostRow is the shape that billed a real customer for 14.7 hours on
-// 2026-09-09 (gpu-7d1f1488): the customer hit terminate, the row moved to
-// `stopping`, the upstream actually died — and then nothing ever finalized it,
-// so its billing session stayed open. Aged past stoppingGhostFinalizeGrace.
+// stoppingGhostRow is the shape that would keep billing after a terminate:
+// the customer hit terminate, the row moved to `stopping`, the upstream
+// actually died — and nothing else ever finalizes it, so its billing session
+// stays open. Aged past stoppingGhostFinalizeGrace.
 func stoppingGhostRow() db.Instance {
 	return db.Instance{
 		InstanceID:       ourInstanceID,
@@ -720,7 +719,7 @@ func TestRunOnce_StoppingGhost_GlobalDryRunStillObserves(t *testing.T) {
 func TestGhostFinalizeGrace_MatchesTheMonitorScanSet(t *testing.T) {
 	for _, s := range []string{"running", "booting"} {
 		if _, enforced := ghostFinalizeGrace(s); enforced {
-			t.Errorf("%q is scanned by the health monitor — enforcing it here risks a double-act (D-04)", s)
+			t.Errorf("%q is scanned by the health monitor — enforcing it here risks a double-act", s)
 		}
 	}
 	for _, s := range []string{"error", "stopping"} {

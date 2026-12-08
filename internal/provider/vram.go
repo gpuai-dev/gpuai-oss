@@ -71,11 +71,11 @@ func VRAMByGPUType(t GPUType) int {
 // tie-breaks (so the cheapest-class qualifying GPU leads the list and the order
 // is stable across runs — map iteration is not).
 //
-// This is the escape hatch behind GPU-87's template-floor rejection: telling a
+// This is the escape hatch behind the template-floor rejection: telling a
 // customer only that their chosen GPU is too small leaves them guessing the
-// next one, which is exactly the retry loop the ticket exists to end. Sourced
+// next one, which is exactly the retry loop the rejection exists to end. Sourced
 // from the canonical nameplate table, so the answer carries no supplier
-// identity (T-63-04) — it is the same figure /v1/gpu-types advertises.
+// identity — it is the same figure /v1/gpu-types advertises.
 func GPUTypesWithVRAMAtLeast(minGB int) []GPUType {
 	out := make([]GPUType, 0, len(vramByGPUType))
 	for gt, vram := range vramByGPUType {

@@ -271,7 +271,7 @@ func TestBreaker_SheddableTracksCooldown(t *testing.T) {
 
 	// Cooldown elapsed: the provider is due the Allow call that promotes it to
 	// half_open. Sheddable must release even though State still reads Tripped —
-	// filtering on raw state here is what wedged prod on 2026-08-30.
+	// filtering on raw state here would wedge the breaker open.
 	clk.Advance(2 * time.Second)
 	if b.Sheddable("echo") {
 		t.Fatal("cooldown elapsed: must NOT be sheddable while State is still Tripped")

@@ -5,7 +5,7 @@ import (
 	"testing"
 )
 
-// TestCreateInstanceRequest_Validate_CustomImageSpotRefused pins the GPU-92
+// TestCreateInstanceRequest_Validate_CustomImageSpotRefused pins the
 // request-shape gate: a custom image on the spot tier is refused up front (a
 // preemption re-route cannot yet carry the image), while the identical request
 // on on_demand — and a plain spot launch without an image — still validate.

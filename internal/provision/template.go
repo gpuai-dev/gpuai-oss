@@ -8,10 +8,10 @@ import (
 )
 
 // CustomerImageVMCapable reports whether a VM-class provider can host a
-// CUSTOMER image via the bootstrap docker-run path (custom images Phase 3):
+// CUSTOMER image via the bootstrap docker-run path:
 // we boot the provider's VM, install docker + the GPU toolkit, and run the
 // digest-pinned customer ref beside the host's sshd/tunnel — the exact
-// machinery the certified-VM path hardened (GPU-57/76). Derived from the
+// machinery the certified-VM path hardened. Derived from the
 // existing classifiers rather than a third hand-kept roster: vm-class AND
 // certified-capable (a fixed-template provider fails the latter). Container-native providers
 // return false here — they run the image natively via SupportsCustomerImage.
@@ -24,8 +24,8 @@ func CustomerImageVMCapable(providerName string) bool {
 // representation that survives arbitrary argument bytes (spaces, quotes,
 // newlines) without ever entering shell source. Terminated rather than
 // delimited so a single EMPTY element ([""], docker's clear-entrypoint idiom)
-// encodes to "\x00" and stays distinguishable from an absent override
-// (review 759). "" only when the argv is empty.
+// encodes to "\x00" and stays distinguishable from an absent override.
+// "" only when the argv is empty.
 func argvB64(argv []string) string {
 	if len(argv) == 0 {
 		return ""
@@ -56,8 +56,8 @@ func envFileB64(env []provider.EnvVar) string {
 	return base64.StdEncoding.EncodeToString([]byte(b.String()))
 }
 
-// customStartB64 renders the launch script for a customer image's own process
-// (custom-images Phase 1): a #!/bin/sh exec line over the image config's
+// customStartB64 renders the launch script for a customer image's own process:
+// a #!/bin/sh exec line over the image config's
 // Entrypoint+Cmd argv, single-quoted per argument, then base64-encoded so the
 // bootstrap template never interpolates a customer byte into shell source.
 // Empty argv (image with neither Entrypoint nor Cmd) returns "" — the
@@ -101,13 +101,13 @@ var (
 )
 
 // SupportsCustomImage reports whether a registered provider honors a custom
-// Docker image + command (TMPL-05 / D2). Container-native providers do;
+// Docker image + command. Container-native providers do;
 // VM-image and fixed-template providers do not.
 //
-// This is the capability gate the deploy entrypoint (Plan 07) consults before
+// This is the capability gate the deploy entrypoint consults before
 // routing a template deploy to a provider: a template ships a custom container
 // image, so landing it on a provider that ignores the image would silently boot
-// the wrong/default image (T-31-05a Elevation). Providers not in the allow-list
+// the wrong/default image (Elevation). Providers not in the allow-list
 // are rejected by default — adding a new container-native provider is an
 // explicit opt-in here.
 func SupportsCustomImage(providerName string) bool {
@@ -115,7 +115,7 @@ func SupportsCustomImage(providerName string) bool {
 }
 
 // SupportsCustomerImage reports whether a provider may run a CUSTOMER-supplied
-// image (custom-images Phase 1). Deliberately a strict subset of
+// image. Deliberately a strict subset of
 // SupportsCustomImage: the template path trusts the catalog's server-controlled
 // refs, while this path carries arbitrary (validated) customer refs, so a
 // container-native provider with operational rough edges (prepaid billing on
@@ -143,7 +143,7 @@ func BootstrapRidesImageEntrypoint(providerName string) bool {
 
 // SupportsRawVM reports whether a provider exposes a raw VM we bootstrap
 // ourselves (cloud-init / startup script) and can therefore expose the
-// "raw-vm" environment class (Phase 63): explicit root VM, no Certified
+// "raw-vm" environment class: explicit root VM, no Certified
 // Image. Container-native providers (generic) return false because they run
 // our image natively rather than a VM, and are gated to the certified/container
 // path instead. The class label is server-derived — never provider identity
@@ -154,13 +154,13 @@ func SupportsRawVM(providerName string) bool {
 
 // autoSelectsGPU reports whether this request is a template deploy that omitted
 // gpu_type and therefore wants the engine to auto-select the cheapest eligible
-// GPU (TMPL-04). When true, SelectProviderCandidates filters offerings by the
+// GPU. When true, SelectProviderCandidates filters offerings by the
 // template's VRAM floor (req.MinVRAMGB) — with the GPU-count floor folded into
 // req.GPUCount — instead of an exact gpu_type match, and the matched offering's
 // GPUType becomes the selection. Raw instances and explicit-gpu_type template
 // deploys return false and keep the exact-match path byte-for-byte.
 //
-// GPU-87 note: the exact-match offering loop is still byte-for-byte, but an
+// Note: the exact-match offering loop is still byte-for-byte, but an
 // explicit-gpu_type TEMPLATE request now passes a type-level floor pre-check
 // (TemplateVRAMShortfall) before that loop runs — the floor applies to both
 // template paths, just by different mechanisms (filter vs. outright refusal).

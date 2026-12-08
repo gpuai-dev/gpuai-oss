@@ -22,8 +22,8 @@ type watcherDB interface {
 	CreateInstanceEvent(ctx context.Context, event *db.InstanceEvent) error
 }
 
-// InstanceEventSink is the narrow webhook-emission seam the watcher needs
-// (GPU-45): a reclaimed spot instance is a terminal error state the customer
+// InstanceEventSink is the narrow webhook-emission seam the watcher needs:
+// a reclaimed spot instance is a terminal error state the customer
 // subscribed to as instance.failed. Declared locally (per-consumer seam
 // convention) because the concrete publisher lives in internal/api/public.
 type InstanceEventSink interface {
@@ -53,7 +53,7 @@ type WatcherDeps struct {
 	// reclaimed). Used to push events to the SSE broker. Nil means no
 	// notification.
 	OnEvent func(event db.InstanceEvent)
-	// InstanceEvents receives instance.failed webhook events (GPU-45) when
+	// InstanceEvents receives instance.failed webhook events when
 	// the reclaimed-closeout wins its optimistic status flip. Nil disables
 	// webhook publishing. public.InstanceEventPublisher satisfies it.
 	InstanceEvents InstanceEventSink
@@ -301,7 +301,7 @@ func (w *Watcher) handleReclaimed(ctx context.Context, inst db.Instance) {
 
 	const reclaimReason = "spot instance reclaimed by provider"
 	_, _ = w.db.SetInstanceError(ctx, inst.InstanceID, reclaimReason)
-	// instance.failed webhook (GPU-45): emitted only after winning the
+	// instance.failed webhook: emitted only after winning the
 	// optimistic flip above, so a racing health-monitor closeout or user
 	// terminate cannot double-emit.
 	if w.instanceEvents != nil {

@@ -1,9 +1,9 @@
-// Empty-argv-element validation + config-entrypoint threading (pre-prod fixes
-// from the 2026-09-02 live matrix sweep). Two behaviors pinned here:
+// Empty-argv-element validation + config-entrypoint threading.
+// Two behaviors pinned here:
 //
 //  1. `entrypoint: [""]` / `cmd: [""]` — the docker-CLI-style clear spelling —
 //     must 422 instead of rendering `exec ”` and killing the workload while
-//     the instance reports running (live-confirmed failure mode).
+//     the instance reports running.
 //  2. ImageConfigEntrypoint threads the pre-flight-captured CONFIG entrypoint
 //     to the engine UNCONDITIONALLY — even when the request clears/overrides
 //     the entrypoint — because the ENTRYPOINT placement steer keys on what
@@ -79,7 +79,7 @@ func TestHandleCreateInstance_ConfigEntrypointThreadsThroughClear(t *testing.T) 
 	}
 }
 
-// Review-790 regression: clearing the entrypoint with no cmd override must
+// Regression: clearing the entrypoint with no cmd override must
 // PRESERVE the image CMD (docker `--entrypoint ""` semantics). Dropping it
 // rendered an empty launch script — SSH-only instance, workload silently
 // never started.

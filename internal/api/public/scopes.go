@@ -17,32 +17,33 @@ const (
 	ScopeWrite ScopeLevel = "write"
 )
 
-// KnownResources is the canonical resource family list (D-16). Adding a new
-// resource requires updating this list AND the OpenAPI spec (Plan 18-10).
-// The TestFullAccessCoversAllResources guard test (Pitfall 7) iterates this
+// KnownResources is the canonical resource family list. Adding a new
+// resource requires updating this list AND the OpenAPI spec.
+// The TestFullAccessCoversAllResources guard test iterates this
 // list to ensure shortcut handling stays in sync.
 //
-// "serverless" added by Phase 20 Plan 07 (SERV-05). Existing keys carrying
+// "serverless" was added later. Existing keys carrying
 // {"full_access": true} auto-grant serverless:write via the FullAccess
 // short-circuit in Allows below; no migration required.
 //
-// "community" added by Phase 55 Plan 03 (ONBD-01). Same story: existing
+// "community" was added later. Same story: existing
 // {"full_access": true} keys auto-grant community:write via the FullAccess
 // short-circuit — no key migration — while per-resource keys fail closed
-// (absent from the map => deny). Per the D-16 comment above, the OpenAPI spec
-// is updated in the SAME change (Plan 55-03 Task 2).
-// "watch" added by Phase 86 Plan 05 (MKT-05). SEC-03 decision, recorded
+// (absent from the map => deny). Per the rule above, the OpenAPI spec
+// is updated in the SAME change.
+//
+// "watch" was added later. A security decision, recorded
 // explicitly because the standard/full_access short-circuit auto-grants
 // watch:write to every key already issued: that auto-grant is SAFE for this
 // resource because nothing on it can spend. A watch rule is a notification
 // preference — no field on it reaches the launch path, and escalating a watch
 // into unattended spending is structurally impossible rather than merely
 // disallowed, because auto-launch is a SEPARATE resource with its own
-// endpoints and its own spend-consent gate (D-18). An agent holding a standard
+// endpoints and its own spend-consent gate. An agent holding a standard
 // key can therefore create all the watch rules it likes and still cannot buy a
 // GPU with them.
 //
-// "market" added by Phase 86 Plan 07 (MKT-03). SEC-03 decision, recorded
+// "market" was added later. A security decision, recorded
 // explicitly because the standard/full_access short-circuit auto-grants
 // market:write to every key already issued: that auto-grant is SAFE because
 // `market` is a READ-ONLY family. It has exactly one route, a GET over the
@@ -51,7 +52,7 @@ const (
 // standard-scoped key gaining `market` gains the ability to read a chart and
 // nothing else.
 //
-// "autolaunch" added by Phase 86 Plan 11 (MKT-09). SEC-03 decision, and the
+// "autolaunch" was added later. A security decision, and the
 // FIRST resource where the answer is NO: see explicitWriteGrantResources below.
 // `autolaunch:read` behaves like every other resource (listing and inspecting
 // standing rules is not spend), but `autolaunch:write` is EXPLICIT-GRANT-ONLY —
@@ -68,9 +69,9 @@ var KnownResources = []string{"instances", "ssh_keys", "billing", "webhooks", "s
 // `autolaunch:write` is a STANDING, FROZEN, UNATTENDED purchase order that
 // fires days or weeks later with nobody watching. That is a different authority
 // CLASS, not the same authority on a delay. A blanket short-circuit would hand
-// every key ever issued — including keys minted long before this phase existed,
+// every key ever issued — including keys minted long before auto-launch existed,
 // whose holders were never notified — standing spend authority the moment this
-// ships. That is exactly D-18's "one field value flips a free notification into
+// ships. That is exactly the "one field value flips a free notification into
 // unattended spending" risk, delivered via scope instead of via field.
 //
 // The per-rule ceiling, the max runtime, the org burn cap and the spending
@@ -85,7 +86,7 @@ var KnownResources = []string{"instances", "ssh_keys", "billing", "webhooks", "s
 //
 // READ is deliberately NOT carved out, and neither is DELETE-or-disarm, which
 // the autolaunch routes gate on `autolaunch:read` precisely so that CANCELLING
-// standing spend authority is never harder than holding it (T-86-84).
+// standing spend authority is never harder than holding it.
 var explicitWriteGrantResources = map[string]bool{"autolaunch": true}
 
 // Scopes models the api_keys.scopes JSONB column.
@@ -96,7 +97,7 @@ var explicitWriteGrantResources = map[string]bool{"autolaunch": true}
 //	{"read_only": true}
 //	{"instances":"write","ssh_keys":"read","billing":"none","webhooks":"none"}
 //
-// "standard" (Phase 39, D-02) is full capability minus admin/key-management
+// "standard" is full capability minus admin/key-management
 // surfaces. At the SCOPE layer it short-circuits true exactly like
 // full_access, because the public surface has no key-management resource —
 // the admin restriction is enforced by the request-time DB-role check
@@ -133,10 +134,10 @@ var shortcutScopeKeys = []string{"full_access", "standard", "read_only"}
 // not merely reject an unusual key.
 //
 // The mint-time refusal lives in ValidateMintScopes above, called only from
-// handleCreateAPIKey. Keep them separate. If a future plan wants this function
+// handleCreateAPIKey. Keep them separate. If a later change wants this function
 // tightened, the prerequisite is an audit of api_keys.scopes AND
-// autolaunch_rules.creator_api_key_scopes on demo AND prod showing zero mixed
-// shapes — not a code review.
+// autolaunch_rules.creator_api_key_scopes in every deployment showing zero
+// mixed shapes — not a code review.
 func ParseScopes(raw json.RawMessage) (Scopes, error) {
 	if len(raw) == 0 {
 		return Scopes{}, errors.New("empty scopes")
@@ -171,12 +172,12 @@ func (s Scopes) Allows(resource, level string) bool {
 	if explicitWriteGrantResources[resource] && level == string(ScopeWrite) {
 		return s.Resources[resource] == ScopeWrite
 	}
-	// Shortcut: full_access wins over everything (Pitfall 7 short-circuit
+	// Shortcut: full_access wins over everything (short-circuit
 	// BEFORE consulting the per-resource map; new resources auto-allowed).
 	if s.FullAccess {
 		return true
 	}
-	// DECISION (Phase 39, D-02): standard grants full capability at the scope
+	// DECISION: standard grants full capability at the scope
 	// layer — same short-circuit as full_access. The admin/key-management
 	// restriction lives in the request-time DB-role check, not here, because
 	// KnownResources has no key-management resource on the public surface.
@@ -203,7 +204,7 @@ func (s Scopes) Allows(resource, level string) bool {
 // ScopesStillCover reports whether `live` still allows everything `frozen`
 // allowed, across every KnownResources entry at both read and write.
 //
-// The plan-19 firer calls this before replaying a rule's frozen launch spec.
+// The rule firer calls this before replaying a rule's frozen launch spec.
 // Consent was given by a specific key at a specific breadth; if that key has
 // since been re-scoped NARROWER — the customer noticed an over-broad key and
 // tightened it, or an admin pulled instances:write from a service account — the
@@ -264,7 +265,7 @@ func ExplicitWriteGrantResources() []string {
 //
 // It refuses one thing: a shortcut key alongside per-resource entries, e.g.
 // {"full_access":true,"autolaunch":"write"}. ParseScopes stores that as written
-// and then reads it as the SHORTCUT ALONE, discarding the map. That is A WR-06:
+// and then reads it as the SHORTCUT ALONE, discarding the map. The hazard:
 // a customer who follows the 403's own advice ("mint a key with
 // {"autolaunch":"write"}") by adding it to their existing full_access body gets
 // a 201 and a key that still cannot create rules, with nothing anywhere saying

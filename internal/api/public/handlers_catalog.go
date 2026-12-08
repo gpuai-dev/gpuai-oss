@@ -14,7 +14,7 @@ import (
 	"github.com/gpuai-dev/gpuai-oss/internal/manifest"
 )
 
-// catalogManifest holds the embedded pinned-environment contract (D-63-07),
+// catalogManifest holds the embedded pinned-environment contract,
 // loaded lazily on first use. PublicDeps carries no manifest seam and the
 // catalog tests inject none, so the handler self-loads the binary-embedded
 // manifest here. A malformed embedded manifest degrades to nil (certified rows
@@ -35,10 +35,10 @@ func loadedManifest() *manifest.Manifest {
 }
 
 // PricingEnvironment is the published pinned-environment contract for a catalog
-// row (D-63-07): the digest-pinned certified image plus the driver/CUDA floors
+// row: the digest-pinned certified image plus the driver/CUDA floors
 // the server guarantees for that GPU model. Every field is server-derived from
 // the manifest — never customer input, and NEVER a provider identity or an
-// internal-only manifest field (T-63-04 defense by omission).
+// internal-only manifest field (defense by omission).
 type PricingEnvironment struct {
 	Image       string `json:"image"`        // human-readable tag-form ref (digest stripped)
 	ImageDigest string `json:"image_digest"` // the digest-pinned ref the launch path actually pins
@@ -53,7 +53,7 @@ type PricingEnvironment struct {
 // manifest's Lookup fallback is case/whitespace-insensitive but does NOT map
 // underscores to spaces, so we bridge that here before the lookup. Only the
 // four customer-safe fields cross the wire — never provider identity or any
-// other internal manifest field (T-63-04 defense by omission).
+// other internal manifest field (defense by omission).
 func environmentFor(gpuModel string) *PricingEnvironment {
 	m := loadedManifest()
 	if m == nil {
@@ -78,14 +78,14 @@ func environmentFor(gpuModel string) *PricingEnvironment {
 }
 
 // GPUType is the public catalog's per-gpu_type response shape (one row per
-// distinct GPU model). PRIV-08 contract: this struct intentionally omits
-// every upstream-leaking field — provider identity, datacenter, internal  // PRIVACY_CI_ALLOW: PRIV-08 doc enumerates omitted fields
+// distinct GPU model). Privacy contract: this struct intentionally omits
+// every upstream-leaking field — provider identity, datacenter, internal  // PRIVACY_CI_ALLOW: doc comment enumerates omitted fields
 // tunnel keys — so json.Marshal cannot emit them by accident. The privacy
 // regression test (TestNoUpstreamLeakage_Catalog) enforces this at CI time.
 //
 // Note on Architecture: the source AvailableOffering struct does not carry
 // an architecture string today, so the field is omitted from the wire shape
-// rather than serialized as an empty string. A future plan may add it once
+// rather than serialized as an empty string. A later change may add it once
 // the upstream cache record is extended; the omitempty tag-pattern is not
 // used here because struct absence is stronger than `,omitempty`.
 type GPUType struct {
@@ -96,7 +96,7 @@ type GPUType struct {
 	// vary per offering/host, so the value here is REPRESENTATIVE — the
 	// first-sighting config for the model (see handleListGPUTypes). GET
 	// /v1/pricing carries the exact per-offering specs. All three are plain
-	// integers carrying no provider identity, so they survive the PRIV-08 strip;
+	// integers carrying no provider identity, so they survive the privacy strip;
 	// 0 marks a spec the upstream did not report (the CLI renders it as "-").
 	CPUCores  int `json:"cpu_cores"`
 	RAMGB     int `json:"ram_gb"`
@@ -119,7 +119,7 @@ type GPUType struct {
 // Pricing is the public catalog's per-offer response shape. Same privacy
 // contract as GPUType. Offers indistinguishable to the customer
 // (same gpu_type, gpu_count, region, tier, boot class) are aggregated into one
-// row — the cheapest price wins and availability is summed (issue #102) — so a
+// row — the cheapest price wins and availability is summed — so a
 // single SKU never returns multiple rows that differ only by price with no way
 // to tell them apart. instant_boot remains a distinguishing field: a fast-start
 // and a slow-start offer for the same SKU are still separate rows.
@@ -141,7 +141,7 @@ type Pricing struct {
 	// the offer whose price is shown (cheapest-wins): when offers merge, the
 	// winning offer's specs are surfaced so specs and price always describe the
 	// same machine. Plain integers carrying no provider identity, so they
-	// survive the PRIV-08 strip; 0 marks a spec the upstream did not report.
+	// survive the privacy strip; 0 marks a spec the upstream did not report.
 	CPUCores     int     `json:"cpu_cores"`
 	RAMGB        int     `json:"ram_gb"`
 	StorageGB    int     `json:"storage_gb"`
@@ -173,7 +173,7 @@ type Pricing struct {
 	// CertifiedImage reports whether this offering can run the GPU.ai Certified
 	// Image (a provider CLASS, not identity — survives the privacy strip). It is
 	// a distinguishing field: a certified and a non-certified offering for the
-	// same SKU stay separate rows (Pitfall 1 — silent collapse).
+	// same SKU stay separate rows (silent collapse).
 	CertifiedImage bool `json:"certified_image"`
 	// DeploymentType is "vm" (we bootstrap the machine ourselves) or "container"
 	// (the provider runs our image natively); "" marks a pre-field cache entry.
@@ -197,7 +197,7 @@ type Pricing struct {
 	// container providers split on it (some honor a requested disk, some drop it
 	// on the floor), so merging across it would stamp "you may pick your disk"
 	// onto capacity that cannot, and the UI would render a control that fails on
-	// submit (Pitfall 1 — silent collapse).
+	// submit (silent collapse).
 	DiskConfigurable bool `json:"disk_configurable"`
 	// DiskPricePerGBHour is the retail price of one GB of instance disk beyond
 	// InstanceDiskGB, per hour, folded into the launch's single hourly rate
@@ -207,18 +207,18 @@ type Pricing struct {
 	// the privacy strip like InstantBoot.
 	DiskPricePerGBHour float64 `json:"disk_price_per_gb_hour"`
 	// OfferingID is the opaque, deterministic pin target for an EXACT offering at
-	// launch (D-63-08). It is a one-way hash — it carries no provider identity.
+	// launch. It is a one-way hash — it carries no provider identity.
 	OfferingID string `json:"offering_id"`
-	// Environment is the published pinned-environment contract (D-63-07), present
+	// Environment is the published pinned-environment contract, present
 	// only for certified-capable rows; nil otherwise (raw-VM / provider-template
 	// paths omit the block entirely rather than emitting empty strings).
 	Environment *PricingEnvironment `json:"environment,omitempty"`
 }
 
 // RegisterCatalogRoutes wires the catalog endpoints onto mux. router.go
-// calls this once. Per the Wave 5 router-serialization convention, each
+// calls this once. Per the router-serialization convention, each
 // handler module owns its own Register*Routes helper so router.go remains
-// a thin aggregator and parallel plans never collide on its body.
+// a thin aggregator and parallel changes never collide on its body.
 //
 // Both routes are wrapped in RequestIDMiddleware so X-Request-Id is always
 // present on the response, matching the rest of the public API.
@@ -258,8 +258,8 @@ func (deps PublicDeps) handleListGPUTypes(w http.ResponseWriter, r *http.Request
 	// the model. VRAM should be invariant per model, but upstreams do drift —
 	// v100 covers 16GB and 32GB silicon, and supplier feeds self-report — and
 	// a first-sighting pick both flaps with snapshot order and can advertise
-	// more VRAM than the offering a launch actually lands on delivers (the
-	// 2026-08-12 "reported 32GB, got 16GB" support ticket). The minimum is the
+	// more VRAM than the offering a launch actually lands on delivers (card
+	// says 32GB, instance has 16GB). The minimum is the
 	// only value every launch of the model can honor.
 	//
 	// disk_configurable is ORed across every sighting of the model, because it
@@ -354,7 +354,7 @@ func pricingCursorKey(p Pricing) string {
 //
 // Offerings identical from the customer's point of view (same gpu_type,
 // gpu_count, region, tier, boot class) are aggregated into one row — cheapest
-// price wins, availability summed (issue #102) — so the same SKU never returns
+// price wins, availability summed — so the same SKU never returns
 // duplicate rows differing only by price. Different node configs of the same
 // GPU stay separate (gpu_count differs), as do fast- vs slow-boot offers
 // (instant_boot differs). Rows with zero availability are dropped unless
@@ -365,7 +365,7 @@ func pricingCursorKey(p Pricing) string {
 // ?certified_image= (the gpu CLI has always sent these; they are honored
 // server-side as of this handler). Sort + cursor use pricingCursorKey (above).
 //
-// deployment_type and certified_image are strict enums (T-q82-01): an
+// deployment_type and certified_image are strict enums: an
 // unrecognized value is a 400 rather than a silently-empty page, so a typo'd
 // `--type vmm` cannot read as "no such capacity". Both are validated BEFORE
 // the cache read.
@@ -467,12 +467,12 @@ func (deps PublicDeps) handleListPricing(w http.ResponseWriter, r *http.Request)
 //
 // Offers that are indistinguishable to the customer aggregate into ONE row per
 // (gpu_type, gpu_count, region, tier, instant_boot, community): the CHEAPEST
-// price wins and availability is summed (issue #102). price is deliberately NOT
+// price wins and availability is summed. price is deliberately NOT
 // in the key — two offers differing only by price used to surface as duplicate
 // rows the customer couldn't tell apart. instant_boot and community STAY in the
 // key: both are real, customer-visible attributes, so a fast-start vs slow-start
 // — or a community vs hosted-provider — offer for the same SKU remain separate,
-// distinguishable rows (badge integrity, Pitfall 1: community must also join
+// distinguishable rows (badge integrity, community must also join
 // pricingCursorKey).
 //
 // certified_image and deployment_type ALSO join the key: both are real,
@@ -480,7 +480,7 @@ func (deps PublicDeps) handleListPricing(w http.ResponseWriter, r *http.Request)
 // container — offer for the same SKU must stay separate rows. Omitting them
 // would silently collapse two genuinely different products onto one row and
 // stamp one row's descriptors (and environment contract) onto the other
-// (Pitfall 1 — the silent-collapse hazard PATTERNS.md flags).
+// (a silent-collapse hazard).
 //
 // disk_configurable joins the key on exactly the same grounds, and the collapse
 // it prevents is live rather than hypothetical: the container providers split on
@@ -491,7 +491,7 @@ func (deps PublicDeps) handleListPricing(w http.ResponseWriter, r *http.Request)
 // offering_id deliberately does NOT join the key: it is the pin token, not a
 // customer-visible attribute, and grouping by it would split one card into a row
 // per underlying product. Row cardinality is a function of this key ALONE, which
-// is why folding UpstreamGPUID into the id (GPU-55) cannot introduce duplicate
+// is why folding UpstreamGPUID into the id cannot introduce duplicate
 // rows.
 type pricingOfferKey struct {
 	gpuType     string
@@ -515,7 +515,7 @@ type pricingOfferKey struct {
 type pricingOfferAgg struct {
 	price       float64 // lowest POSITIVE price; 0 only if no positive offer exists
 	available   int     // summed across every merged offer
-	offeringID  string  // pin target (D-63-08) for the offer whose price/specs this row publishes (GPU-55)
+	offeringID  string  // pin target for the offer whose price/specs this row publishes
 	environment *PricingEnvironment
 	// cpuCores/ramGB/storageGB/instanceDiskGB describe the offer whose price
 	// is shown: seeded on first sighting, overwritten whenever a cheaper
@@ -555,7 +555,7 @@ type pricingOfferAgg struct {
 // with (productChoice.preferredOver: cheapest, then more RAM, then more vCPU,
 // then a stable final key). Advertise-side and launch-side must not rank
 // differently — the moment they do, the catalog card and the launched product
-// diverge again, which is the class of bug GPU-55 and PR #634 both closed.
+// diverge again, which is the class of bug this ordering closes.
 //
 // Without this the motivating case ranked backwards: two price-tied A6000 nodes,
 // 54 vCPU / 256 GB vs 30 / 192, would publish and pin whichever hash sorted
@@ -575,7 +575,7 @@ func pricingTieBreak(o availability.AvailableOffering, a *pricingOfferAgg) bool 
 
 // mergePricingOffers projects already-filtered cache rows onto the /v1/pricing
 // wire shape: one row per pricingOfferKey, cheapest positive price wins, counts
-// summed, and — since GPU-55 — the published price, specs AND pin all taken from
+// summed, and the published price, specs AND pin all taken from
 // the SAME offer. Rows with no live capacity are dropped unless the caller asked
 // to include them. Order is unspecified; the handler sorts.
 //
@@ -591,7 +591,7 @@ func mergePricingOffers(offerings []availability.AvailableOffering, includeUnava
 			// First sighting SEEDS the pin and (for certified-capable offerings
 			// only) the published environment contract. The pin is replaced
 			// below by whichever offer's price the row ends up publishing —
-			// first-seen is only a starting value, never the answer (GPU-55).
+			// first-seen is only a starting value, never the answer.
 			a.offeringID = o.OfferingID
 			if o.CertifiedImage {
 				a.environment = environmentFor(o.GPUModel)
@@ -609,7 +609,7 @@ func mergePricingOffers(offerings []availability.AvailableOffering, includeUnava
 		// or reserved-style listing) shadow a real price — prefer the lowest
 		// positive price, leaving 0 only when no offer in the group has one.
 		//
-		// The PIN moves with the price (GPU-55). Offers merged under one key are
+		// The PIN moves with the price. Offers merged under one key are
 		// customer-INDISTINGUISHABLE, not identical: they can be different
 		// upstream products at different prices — two hardware variants that
 		// normalize to one canonical GPU type in one region, or two node plans of

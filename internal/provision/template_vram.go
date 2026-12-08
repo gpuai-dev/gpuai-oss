@@ -7,12 +7,11 @@ import (
 	"github.com/gpuai-dev/gpuai-oss/internal/provider"
 )
 
-// GPU-87: a template's min_vram_gb was enforced ONLY when the deploy let the
+// A template's min_vram_gb was enforced ONLY when the deploy let the
 // engine auto-select the GPU. An EXPLICIT gpu_type took the exact-match branch
 // in SelectProviderCandidates and skipped the floor entirely, so sglang
-// (min_vram_gb 24) was happily provisioned onto 16 GB rtx_a4000s — accepted
-// with a 202, then dead on boot 1-2 minutes later. One org burned five launches
-// that way before giving up.
+// (min_vram_gb 24) could be provisioned onto a 16 GB rtx_a4000 — accepted
+// with a 202, then dead on boot shortly after.
 //
 // TemplateVRAMShortfall below is THE single comparison for that condition, and
 // TemplateVRAMError renders THE single sentence explaining it. Three call sites
@@ -39,7 +38,7 @@ const maxSuggestedGPUTypes = 8
 type TemplateVRAMError struct {
 	TemplateID string
 	// MinVRAMGB is the EFFECTIVE floor: the template's static min_vram_gb,
-	// possibly raised by the GPU-40 model-size guard.
+	// possibly raised by the model-size guard.
 	MinVRAMGB int
 	GPUType   provider.GPUType
 	// GPUVRAMGB is the type's normalized nameplate VRAM — the same figure

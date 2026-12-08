@@ -18,7 +18,7 @@ import (
 // newTestRedis returns a connected client when REDIS_TEST_URL is set,
 // skipping the test otherwise. Mirrors the DATABASE_TEST_URL pattern used
 // by internal/db/instances_test.go and the postgres+redis service-container
-// gating from Plan 18-03.
+// gating in CI.
 func newTestRedis(t *testing.T) *redis.Client {
 	t.Helper()
 	url := os.Getenv("REDIS_TEST_URL")
@@ -133,7 +133,7 @@ func TestRateLimit_OverThresholdRejects(t *testing.T) {
 	}
 }
 
-// TestRateLimit_RedisErrorFailsOpen verifies the Pitfall 5 contract using
+// TestRateLimit_RedisErrorFailsOpen verifies the fail-open contract using
 // a closed client (immediate Exec error) — request still passes through.
 func TestRateLimit_RedisErrorFailsOpen(t *testing.T) {
 	// Open a client pointed at a definitely-unreachable address with very short timeout.

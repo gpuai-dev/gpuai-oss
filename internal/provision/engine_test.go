@@ -171,15 +171,13 @@ func TestSetOnStatusChange(t *testing.T) {
 
 // Note: Full progressStatus polling loop is tested via integration tests with
 // real DB and provider mocks. The polling loop interacts with e.db (a *db.Pool)
-// and provider.GetStatus which require either a running database or interface-based
-// mocking (deferred to Phase 6 test infrastructure).
+// and provider.GetStatus which require either a running database or
+// interface-based mocking.
 
-// --- SelectProviderCandidates test suite (15-01 Wave 0) ---
+// --- SelectProviderCandidates test suite ---
 //
 // These tests exercise engine.SelectProviderCandidates using a stubProvider.
-// They close the test gap called out in the comment block above (before 15-01:
-// "Note: Full progressStatus polling loop is tested via integration tests...
-// deferred to Phase 6 test infrastructure.").
+// They close the test gap called out in the comment block above.
 
 func makeOffering(gt provider.GPUType, region, dc string, price float64, available int) provider.GPUOffering {
 	return provider.GPUOffering{
@@ -292,7 +290,7 @@ func TestSelectProviderCandidates_RegionNoMatch(t *testing.T) {
 }
 
 // TestSelectProviderCandidates_NativeRegionMatchesCanonicalFilter is the
-// regression test for REGION-03: providers emit NATIVE region labels ("del",
+// regression test for providers emit NATIVE region labels ("del",
 // "Delhi") but the user filters by CANONICAL codes
 // ("india-south") sourced from the availability cache. Pre-fix the engine
 // compared raw strings and excluded both Indian providers; post-fix it
@@ -337,13 +335,12 @@ func TestSelectProviderCandidates_NativeRegionMatchesCanonicalFilter(t *testing.
 	}
 }
 
-// TestPlacement_PinsExactOffering pins the Phase 63 exact-offering placement
-// contract (Plan 01 Wave 0, RED until Plan 05 threads SelectedOfferingID through
-// SelectProviderCandidates). When a request names a specific offering
-// (SelectedOfferingID) that is no longer available, the engine must fail
-// EXPLICITLY (D-63-08) and must NEVER silently substitute a cheaper offering —
+// TestPlacement_PinsExactOffering pins the exact-offering placement contract.
+// When a request names a specific offering (SelectedOfferingID) that is no
+// longer available, the engine must fail
+// EXPLICITLY and must NEVER silently substitute a cheaper offering —
 // the classic "you asked for offering X, we quietly gave you a different one"
-// footgun. The error must not leak any provider name (T-63-04).
+// footgun. The error must not leak any provider name.
 func TestPlacement_PinsExactOffering(t *testing.T) {
 	// Two live, cheaper offerings the engine could be tempted to substitute.
 	stub := &stubProvider{
@@ -374,7 +371,7 @@ func TestPlacement_PinsExactOffering(t *testing.T) {
 	if !strings.Contains(err.Error(), "no longer available") {
 		t.Errorf("error should state the pinned offering is no longer available, got: %v", err)
 	}
-	// T-63-04: the placement error must not leak provider identity.
+	// The placement error must not leak provider identity.
 	for _, name := range []string{"podco", "generic", "fixedimageco", "vmimageco", "vmco", "metalco", "cloudvmco"} {
 		if strings.Contains(strings.ToLower(err.Error()), name) {
 			t.Errorf("placement error leaks provider name %q: %v", name, err)
@@ -495,7 +492,7 @@ func TestSelectProviderCandidates_PriceTiebreakStable(t *testing.T) {
 // TestRegionFromResult_Fallback verifies the three-layer fallback in regionFromResult:
 //  1. result.Region when non-empty
 //  2. offering.Region when result is empty
-//  3. "unknown" when both are empty (Pitfall 6 — prevents NOT NULL violation on
+//  3. "unknown" when both are empty (prevents NOT NULL violation on
 //     instances.region VARCHAR(50) NOT NULL).
 func TestRegionFromResult_Fallback(t *testing.T) {
 	tests := []struct {
@@ -522,9 +519,9 @@ func TestRegionFromResult_Fallback(t *testing.T) {
 			offering: &provider.GPUOffering{Region: ""},
 			want:     "unknown",
 		},
-		// Native provider labels must come out canonical (D-05). Before this
+		// Native provider labels must come out canonical. Before this
 		// normalization, /v1/instances showed raw "yto" / "Delhi"
-		// next to canonical labels (2026-06-10 API review finding).
+		// next to canonical labels.
 		{
 			name:     "vmco native result region is normalized",
 			result:   &provider.ProvisionResult{Region: "yto"},
@@ -553,15 +550,11 @@ func TestRegionFromResult_Fallback(t *testing.T) {
 // matching candidates when 4 providers (podco + generic + fixedimageco + vmimageco) each
 // publish offerings for the same GPUType + Region + Tier with distinct prices.
 //
-// Phase 17 Wave 0 contract (AVAIL-05): the engine must not stop at the first
-// provider with stock — every provider with a viable offering must appear in
-// the candidate list, sorted ascending by price for the cheapest-first
-// retry loop. Plan 17-04 (Wave 3) adds the multi-provider preference logic
-// that this test guards against regression.
+// The engine must not stop at the first provider with stock — every provider
+// with a viable offering must appear in the candidate list, sorted ascending
+// by price for the cheapest-first retry loop.
 //
-// Reuses the stubProvider seam established by Plan 15-01 (per STATE.md
-// [Phase 15-01]: "stubProvider placed in _test.go to ship zero code to
-// production binaries"). Each stub is named to model a distinct provider.
+// Each stub is named to model a distinct provider.
 func TestSelectProviderCandidates_MultiProvider(t *testing.T) {
 	podStub := &stubProvider{
 		name: "podco",
@@ -603,7 +596,7 @@ func TestSelectProviderCandidates_MultiProvider(t *testing.T) {
 		t.Fatalf("expected 4 candidates (one per provider), got %d", len(candidates))
 	}
 
-	// Cheapest-first sort by price (D-04 stable tiebreak; equal prices
+	// Cheapest-first sort by price (stable tiebreak; equal prices
 	// preserve registry-insertion order — the test uses distinct prices so
 	// the ordering is fully deterministic).
 	wantOrder := []float64{2.50, 2.55, 2.60, 2.65}
@@ -614,8 +607,8 @@ func TestSelectProviderCandidates_MultiProvider(t *testing.T) {
 	}
 
 	// All four named providers must appear in the candidate list — this is
-	// the AVAIL-05 contract that Plan 17-04 turns from "engine selects
-	// podco-only" into "engine considers every registered provider".
+	// the contract: the engine considers every registered provider, not only
+	// podco.
 	gotProviders := map[string]bool{}
 	for _, c := range candidates {
 		gotProviders[c.Prov.Name()] = true
@@ -627,4 +620,4 @@ func TestSelectProviderCandidates_MultiProvider(t *testing.T) {
 	}
 }
 
-// --- 40-03 daily cap (BILL-04) + no-starter-credit (BILL-03) ----------------
+// --- 40-03 daily cap + no-starter-credit ----------------

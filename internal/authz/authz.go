@@ -1,29 +1,24 @@
-// Package authz holds the single role-authorization rule for Phase 39
-// (SEC-01/SEC-05/SEC-07, decision D-04).
+// Package authz holds the single role-authorization rule.
 //
-// Every terminate / revoke-key / mint-full-access role decision — on BOTH the
-// API-key public surface (internal/api/public) — flows through Authorize() below. This is
-// the structural fix for research Pitfall 1 ("fixed three call sites, missed
-// the fourth"): one rule, one table-driven test matrix, identical 403
-// semantics everywhere.
+// Every terminate / revoke-key / mint-full-access role decision on the
+// API-key public surface (internal/api/public) flows through Authorize() below.
+// One rule and one table-driven test matrix give identical 403 semantics
+// everywhere, so a fix cannot land at three call sites and miss the fourth.
 //
 // Why a standalone package: internal/api imports internal/api/public (route
 // mounting), so the public package cannot import internal/api back (import
 // cycle + the TestNoInternalAPIImports boundary). The rule therefore lives
-// here, below both surfaces; internal/api/authorize.go re-exports it via
-// type aliases so the session-surface call sites and the Plan 02 test matrix
-// are unchanged.
+// here, below every HTTP surface.
 //
-// Shadow-mode contract (SEC-07): Authorize() always computes the real
+// Shadow-mode contract: Authorize() always computes the real
 // decision; the `enforce` argument is carried back verbatim on
 // Decision.Enforce so call sites can branch:
 //
 //   - enforce == false (shadow, the AUTHZ_ENFORCE default): callers MUST emit
 //     the structured "authz decision" diff line (DecisionLogMsg) and then
 //     PROCEED (do not 403). The operator greps would_deny=true enforce=false
-//     on demo to validate zero unintended denials before flipping.
-//   - enforce == true: callers 403 ("forbidden") when !Allowed, byte-matching
-//     the existing RequireAdmin semantics on the session surface.
+//     in the logs to validate zero unintended denials before flipping.
+//   - enforce == true: callers 403 ("forbidden") when !Allowed.
 //
 // Fail-closed invariants: an unknown/empty role is member; an unknown action
 // is DENY; an empty principal UserID never matches a resource owner.
@@ -31,30 +26,29 @@ package authz
 
 // Actions understood by Authorize(). Anything else is denied (fail-closed).
 const (
-	// ActionTerminate is instance termination (SEC-05 / D-04): members may
+	// ActionTerminate is instance termination: members may
 	// terminate only instances they created; admin+ terminates org-wide.
 	ActionTerminate = "terminate"
-	// ActionRevokeKey is API-key revocation (SEC-04): members may revoke only
+	// ActionRevokeKey is API-key revocation: members may revoke only
 	// their own keys; admin+ revokes org-wide.
 	ActionRevokeKey = "revoke_key"
-	// ActionMintFullAccess is minting a full_access-scoped API key (SEC-03):
+	// ActionMintFullAccess is minting a full_access-scoped API key:
 	// admin+ only — members can NEVER mint full_access, even "for themselves".
 	ActionMintFullAccess = "mint_full_access"
 	// ActionUpdate is instance mutation (rename) on the dashboard surface:
-	// members may update only instances they created; admin+ org-wide. Added
-	// in Plan 05 when handleUpdateInstance's inline owner check migrated
-	// onto Authorize() (D-04: no inline role comparisons at call sites).
+	// members may update only instances they created; admin+ org-wide. Routed
+	// through Authorize() rather than an inline owner check (no inline role
+	// comparisons at call sites).
 	ActionUpdate = "update"
 	// ActionReadAudit is reading an instance's audit/activity feed: members
-	// may read only their own instances' history; admin+ org-wide. Added in
-	// Plan 05 when handleListInstanceActivity's inline owner check migrated
-	// onto Authorize().
+	// may read only their own instances' history; admin+ org-wide. Also
+	// routed through Authorize() rather than an inline owner check.
 	ActionReadAudit = "read_audit"
 )
 
 // DecisionLogMsg is the fixed slog message for every Authorize() shadow/
-// audit line. Plan 06's shadow-soak instructions and Plan 07's enforcement-
-// flip runbook grep for this constant plus the would_deny/enforce fields.
+// audit line. Operators validating shadow mode before flipping enforcement
+// grep for this constant plus the would_deny/enforce fields.
 const DecisionLogMsg = "authz decision"
 
 // Principal is the authenticated actor an Authorize() decision is made about.
@@ -66,7 +60,7 @@ const DecisionLogMsg = "authz decision"
 // Role is the normalized DB role string ('owner'/'admin'/'member') on the
 // API-key surface, or derived from JWT claims on the session surface. IsAdmin
 // is precomputed by the constructors so call sites cannot fumble the
-// owner-or-admin ("admin+", D-01) rule.
+// owner-or-admin ("admin+") rule.
 type Principal struct {
 	UserID  string
 	Role    string
@@ -91,7 +85,7 @@ type Decision struct {
 }
 
 // IsAdminPlus reports whether a normalized DB role carries admin-or-better
-// power ("admin+", D-01: 'owner' is reserved but must already map to
+// power ("admin+", 'owner' is reserved but must already map to
 // admin-equivalent power wherever it appears). Case-sensitive on purpose:
 // DB roles are normalized lowercase (db.normalizeRole + the users_role_check
 // constraint); any other casing is not a DB role and fails closed.
@@ -100,7 +94,7 @@ func IsAdminPlus(role string) bool {
 }
 
 // PrincipalFromAPIKey builds a Principal on the API-key public surface.
-// dbRole is the role resolved from users.role (SEC-01: the DB — not any JWT —
+// dbRole is the role resolved from users.role (the DB — not any JWT —
 // is authoritative here), attached to context by the auth middlewares. An
 // empty/unrecognized role yields a member-power principal (fail-closed).
 func PrincipalFromAPIKey(userID, dbRole string) Principal {
@@ -111,15 +105,14 @@ func PrincipalFromAPIKey(userID, dbRole string) Principal {
 	}
 }
 
-// Authorize is the single role-decision point for Phase 39 (D-04). All
+// Authorize is the single role-decision point. All
 // terminate/revoke/mint authorization on both surfaces MUST route through
 // this function — do not add role comparisons at call sites.
 //
 // Rules:
 //   - admin+ (Principal.IsAdmin): ALLOW for terminate / revoke_key /
 //     mint_full_access — org-wide power.
-//   - mint_full_access: admin+ only; members are denied unconditionally
-//     (SEC-03).
+//   - mint_full_access: admin+ only; members are denied unconditionally.
 //   - terminate / revoke_key / update / read_audit: members are allowed on
 //     their OWN resources (p.UserID == res.OwnerUserID, both non-empty),
 //     denied otherwise.

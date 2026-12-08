@@ -18,7 +18,7 @@ func TestAccountBalance(t *testing.T) {
 		gotPath = r.URL.Path
 		gotAuth = r.Header.Get("Authorization")
 		w.Header().Set("Content-Type", "application/json")
-		// Live shape (2026-08-14 probe): $60 credit, $3.79 accrued.
+		// Vultr's shape: credit is a negative balance, accrued charges are positive.
 		_, _ = w.Write([]byte(`{"account":{"name":"test","email":"x@y.z","balance":-60,"pending_charges":3.79}}`))
 	}))
 	defer srv.Close()

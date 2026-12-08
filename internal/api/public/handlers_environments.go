@@ -22,8 +22,8 @@ import (
 //     keyed by the same os ids offerings carry in os_options.
 //
 // Names, labels, versions, and os ids only — image refs/digests and per-provider
-// native slug maps NEVER cross this wire (T-63-04 / D6 defense by omission; the
-// per-GPU pin details live on the /v1/pricing environment block).
+// native slug maps NEVER cross this wire (defense by omission; the
+// per-GPU pin details are on the /v1/pricing environment block).
 func (deps PublicDeps) handleListEnvironments(w http.ResponseWriter, r *http.Request) {
 	frameworks := []string{}
 	includes := map[string]map[string][]manifest.IncludeItem{}
@@ -101,7 +101,7 @@ type environmentsResponse struct {
 
 // environmentVersion is the wire projection of one framework version — a
 // deliberate copy (not manifest.FrameworkVersion) so the server-side ImageRef
-// pin structurally cannot marshal onto the wire (T-63-04).
+// pin structurally cannot marshal onto the wire.
 type environmentVersion struct {
 	ID      string `json:"id"`
 	Label   string `json:"label"`
@@ -111,7 +111,7 @@ type environmentVersion struct {
 
 // environmentVMImage is the customer-facing projection of one vm_images entry —
 // a deliberate copy so the server-side per-provider slug map cannot marshal onto
-// the wire (D6 defense by omission; labels are ours, not providers').
+// the wire (defense by omission; labels are ours, not providers').
 type environmentVMImage struct {
 	Label              string `json:"label"`
 	Family             string `json:"family"`

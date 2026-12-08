@@ -55,7 +55,7 @@ const (
 	// request) has signalled that reclamation is imminent. The router should
 	// begin draining the customer workload and pre-stage a re-route within the
 	// grace window, but the box is still usable until then. Reuses the same drain
-	// grace semantics community machines already have (Phase 59 draining state).
+	// grace semantics community machines already have (draining state).
 	PreemptionWarned PreemptionStatus = "warned"
 	// PreemptionReclaimed: the instance is gone (or unrecoverably reclaimed). The
 	// router must re-route the customer to the next-cheapest candidate and stop

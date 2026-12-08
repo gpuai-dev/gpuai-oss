@@ -9,7 +9,7 @@ import (
 
 // The probe's whole reason to exist is that "the provider says running" and
 // "a customer can actually SSH in" are different questions. These tests pin
-// the two real-world failure shapes that motivated GPU-49, emulated with local
+// the two real-world failure shapes that motivated the probe, emulated with local
 // listeners so no DB, no provider, and no network egress is involved:
 //
 //	frpc dead    -> nothing bound on the gateway's remote port -> dial fails
@@ -174,8 +174,8 @@ func TestProbeSSHBannerNonSSHResponseIsUnreachable(t *testing.T) {
 
 // The reason strings ride along on customer-visible instance_events metadata,
 // so they must stay a closed set of net-level classifications — never a raw
-// dial error (which leaks the gateway host/port) and never a provider name
-// (INFPRIV-06). Guard the enum so a future refactor can't widen it silently.
+// dial error (which leaks the gateway host/port) and never a provider name.
+// Guard the enum so a future refactor can't widen it silently.
 func TestClassifyProbeErrorReturnsFixedEnum(t *testing.T) {
 	cases := []error{
 		errors.New("dial tcp 203.0.113.9:10042: connect: connection refused"),
@@ -433,7 +433,7 @@ func TestTunnelStormAlertMessageIsStable(t *testing.T) {
 	}
 }
 
-// --- creditable windows, the escalation guard, and the knobs (GPU-77) --------
+// --- creditable windows, the escalation guard, and the knobs --------
 //
 // The tracker is now the source of truth for "does this ended outage owe the
 // customer money for the dead window?". Three shapes end an episode and only
@@ -570,7 +570,7 @@ func TestEpisodeStartReportsT0(t *testing.T) {
 	}
 }
 
-// The confirmation threshold and the escalation grace are env-tunable (GPU-77):
+// The confirmation threshold and the escalation grace are env-tunable:
 // production defaults are derived from measured data, but an incident must be
 // able to move them without a code change.
 

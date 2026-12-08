@@ -1,4 +1,4 @@
-// Tests for the HTTP-free create-instance path (D-28).
+// Tests for the HTTP-free create-instance path.
 //
 // The extraction in create_instance.go is only worth anything if the two
 // callers stay identical. `TestCreateInstanceValidationParity` is the mechanism
@@ -6,14 +6,14 @@
 // the status or the problem code diverges by so much as a token. A future gate
 // added to the handler instead of to CreateInstance — which is exactly how the
 // auto-launch firer would quietly stop enforcing it — turns red here rather
-// than launching an unapproved instance at 3 a.m. (D-24, the GPU-55 lesson).
+// than launching an unapproved instance at 3 a.m..
 //
 // `TestCreateInstanceBackgroundCallerNeedsNoRequest` pins the other half: the
 // call shape the firer will use, with an APIKey synthesized in-process and no
 // http.Request anywhere in sight.
 //
-// `TestCreateInstanceWithOperationID*` pin the operation-id seam (review B
-// CR-01): a background caller that must record "this rule started this launch"
+// `TestCreateInstanceWithOperationID*` pin the operation-id seam:
+// a background caller that must record "this rule started this launch"
 // before any money can move needs the id BEFORE the row exists, because this
 // function provisions on a detached goroutine and its return value arrives too
 // late to abort anything.
@@ -152,7 +152,7 @@ func TestCreateInstanceValidationParity(t *testing.T) {
 			wantCode:   "validation_failed",
 		},
 		{
-			// The stale-reference case D-24 is written for: a template the
+			// The stale-reference case: a template the
 			// catalog no longer carries must be refused, never substituted.
 			name:       "unknown template_id",
 			req:        public.CreateInstanceRequest{GPUType: "h100_sxm", GPUCount: 1, Tier: "on_demand", TemplateID: str("not_a_real_template")},
@@ -242,12 +242,12 @@ func TestCreateInstanceValidationParity(t *testing.T) {
 }
 
 // TestCreateInstanceBackgroundCallerNeedsNoRequest is the auto-launch firer's
-// call shape, proven today so plan 19 inherits a path it knows works: an APIKey
+// call shape, proven here so the firer has a path known to work: an APIKey
 // built in-process from stored creator identity, a plain context, and a
 // CreateInstanceRequest struct — no http.Request, no ResponseWriter, no
 // problem-details body to parse back out.
 //
-// It also pins T-86-06: the synthesized key's org and user reach
+// It also pins the synthesized key's org and user reach
 // provision.ProvisionRequest, so the burn cap and spending limit bind a fired
 // launch exactly as they bind a typed one. No real provider is contacted — the
 // engine seam is the in-process stub.
@@ -258,7 +258,7 @@ func TestCreateInstanceBackgroundCallerNeedsNoRequest(t *testing.T) {
 
 	// The firer builds this from the rule's stored creator — never a wildcard.
 	// Scopes are carried because scope enforcement lives in the HTTP route's
-	// middleware, not in CreateInstance (T-86-08): a background caller that
+	// middleware, not in CreateInstance: a background caller that
 	// leaves them empty has silently opted out of them.
 	apiKey := &public.APIKey{
 		APIKeyID: "k-firer",
@@ -268,7 +268,7 @@ func TestCreateInstanceBackgroundCallerNeedsNoRequest(t *testing.T) {
 		Scopes:   json.RawMessage(`{"full_access":true}`),
 	}
 
-	// The frozen launch spec (D-23), replayed exactly as stored.
+	// The frozen launch spec, replayed exactly as stored.
 	req := public.CreateInstanceRequest{GPUType: "h100_sxm", GPUCount: 1, Tier: "on_demand"}
 
 	op, err := deps.CreateInstance(context.Background(), apiKey, req)
@@ -315,7 +315,7 @@ func TestCreateInstanceBackgroundCallerNeedsNoRequest(t *testing.T) {
 	}
 }
 
-// TestCreateInstanceRejectsNilAPIKey pins the other half of T-86-06: the
+// TestCreateInstanceRejectsNilAPIKey pins the other half of the
 // function refuses to provision without an identity, rather than nil-derefing
 // or (worse) provisioning against an empty org. The HTTP handler checks this
 // first and never reaches here with nil, but a background caller has no

@@ -134,19 +134,19 @@ func NewBreaker(threshold int, cooldown time.Duration, logger *slog.Logger) *Bre
 // NewRateBreaker constructs a Breaker that trips on a windowed failure RATE
 // rather than a run of consecutive failures.
 //
-// Derived from 3,924 real prod launch outcomes over the 14 days to 2026-09-17,
-// replayed per (provider, gpu_type, gpu_count) key. The consecutive rule this
-// replaces was not too lax, as assumed — it was too AGGRESSIVE. It shut off
-// capacity that mostly works: one marketplace SKU with 594 launches and a 72% success
-// rate tripped after 29, and eleven other sellable shapes in the 20-46%
-// failure band tripped too. A windowed rate caught nothing the consecutive rule
-// missed; what it changes is that it stops suppressing sellable supply.
+// A consecutive-failure rule is not too lax for launch outcomes, it is too
+// AGGRESSIVE. Keyed per (provider, gpu_type, gpu_count), it shuts off capacity
+// that mostly works: a busy shape that succeeds most of the time still produces
+// a short run of failures sooner or later, and so does any shape with a
+// moderate failure rate. A windowed rate catches the same dead shapes a
+// consecutive rule does; what it changes is that it stops suppressing sellable
+// supply.
 //
-// Defaults (DefaultLaunchBreakerWindow / MinSamples / FailRate) trip exactly the
-// six shapes measured at 79-100% failure and zero shape below the 16.8% fleet
-// baseline. The window size matters as much as the rate, because it quantizes
-// the achievable threshold — see the constants for why 20/0.75 separates the
-// closest measured pair (79.2% vs 63.3%) and 10/0.70 does not.
+// The defaults (DefaultLaunchBreakerWindow / MinSamples / FailRate) are chosen
+// to trip shapes that fail most of their launches and to leave alone shapes
+// near an ordinary background failure rate. The window size matters as much as
+// the rate, because it quantizes the achievable threshold — see the constants
+// for why 20/0.75 separates neighbouring shapes that 10/0.70 does not.
 //
 // There is deliberately NO consecutive fast path alongside this. A 3-in-a-row
 // escape hatch would reintroduce exactly the over-suppression above, and a
@@ -360,7 +360,7 @@ func (b *Breaker) State(name string) ProviderHealth {
 // sheddable even though State still reports Tripped. Read-only: it never
 // drives the promotion itself. Returns false for unknown names.
 //
-// Fast-path pre-checks (e.g. the WR-06 fully-shed short-circuit in the public
+// Fast-path pre-checks (e.g. a fully-shed short-circuit in the public
 // handlers) MUST use this instead of comparing State against Tripped:
 // filtering on raw state starves Allow of the call that would half-open the
 // breaker, wedging a single-endpoint model open forever.

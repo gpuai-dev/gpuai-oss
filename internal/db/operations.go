@@ -1,5 +1,5 @@
 // Package db's operations.go implements the public-API operations FSM
-// (Phase 18, migration v13). Operations track long-running async writes —
+// (migration v13). Operations track long-running async writes —
 // instance.create / instance.delete — exposed at GET /v1/operations/{id}.
 //
 // FSM contract:
@@ -11,11 +11,11 @@
 // `RETURNING version` surfaces the new value back to the caller; callers
 // MUST reassign the local copy of `op.Version` after each successful
 // update so the next UPDATE uses the correct prevVersion. Failure to do so
-// silently corrupts the FSM (MAJOR 13 in plan-check).
+// silently corrupts the FSM.
 //
 // Issuer scoping: GetOperation requires (operation_id, api_key_id) so an
 // operation issued by key A is invisible to key B even within the same org.
-// This matches D-08's "operations are issuer-scoped" contract — admins
+// This is the "operations are issuer-scoped" contract — admins
 // rotating an API key do not lose visibility (the row stays in the DB),
 // they just have to look it up via the dashboard.
 //
@@ -46,7 +46,7 @@ var ErrOperationStateChanged = errors.New("operation state changed concurrently"
 
 // Operation maps a single row of the operations table.
 //
-// State is one of pending|in_progress|succeeded|failed|cancelled (D-09).
+// State is one of pending|in_progress|succeeded|failed|cancelled.
 // Kind is one of "instance.create" | "instance.delete" in v1; future
 // kinds (e.g. "instance.resume") slot in without schema changes.
 //
@@ -57,8 +57,8 @@ type Operation struct {
 	OperationID string
 	// APIKeyID is the key that issued this operation, or "" when the launch was
 	// authorized by an ORG ROLE rather than by a credential — an auto-launch
-	// rule consented to on the dashboard, whose principal holds no key at all
-	// (review A CR-02). The column is NULLABLE since v100 and "" round-trips
+	// rule consented to on the dashboard, whose principal holds no key at all.
+	// The column is NULLABLE since v100 and "" round-trips
 	// through NULL: apiKeyIDArg binds nil, scanOperation maps NULL back to "".
 	//
 	// It stays a plain string rather than a *string so no caller has to learn
@@ -121,7 +121,7 @@ func scanOperation(row pgx.Row) (*Operation, error) {
 // therefore has to know the operation id before the row exists. Reading the id
 // back out afterwards is too late: public.CreateInstance kicks the provisioning
 // engine on a detached goroutine, so by the time it returns the money may
-// already be moving (review B CR-01).
+// already be moving.
 //
 // It is NOT a customer-facing field, and there is deliberately no path from a
 // request body to it: a client that could choose operation ids could collide
@@ -146,7 +146,7 @@ func operationIDArg(o *Operation) any {
 // The empty string is not a substitute for NULL here, in either direction.
 // Bound directly it fails the ::uuid cast with SQLSTATE 22P02 — which is
 // exactly how a dashboard-consented auto-launch rule used to die at the FK
-// (review A CR-02) — and stored as a literal it would claim a key that does not
+// — and stored as a literal it would claim a key that does not
 // exist. NULL is the column's own way of saying "authorized by an org role, not
 // by a credential", matching autolaunch_rules.creator_api_key_id.
 func apiKeyIDArg(o *Operation) any {
@@ -181,7 +181,7 @@ func (p *Pool) CreateOperation(ctx context.Context, o *Operation) error {
 // scope is intentionally narrower than (operation_id, org_id) so a key
 // rotation does not let key B observe operations issued by key A. Cross-key
 // access returns ErrNotFound (handler maps to 404, matching the SSH-key
-// idempotent-destroy semantics in PRIV-08 / D-07).
+// idempotent-destroy semantics).
 func (p *Pool) GetOperation(ctx context.Context, operationID, apiKeyID string) (*Operation, error) {
 	row := p.pool.QueryRow(ctx,
 		`SELECT `+operationColumns+`

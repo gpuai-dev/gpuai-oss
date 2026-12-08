@@ -146,9 +146,8 @@ func TestClient_ListGPUTypes_UnwrapsEnvelope(t *testing.T) {
 }
 
 // TestClient_ListPricing_FollowsCursor verifies ListPricing walks next_cursor
-// to exhaustion — the pre-fix client fetched only the first page, so `gpu
-// pricing` silently truncated the catalog at the server's default page size
-// (2026-06-10 API review finding).
+// to exhaustion — a client that fetches only the first page makes `gpu
+// pricing` silently truncate the catalog at the server's default page size.
 func TestClient_ListPricing_FollowsCursor(t *testing.T) {
 	calls := 0
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -191,15 +190,14 @@ func TestClient_ListPricing_FollowsCursor(t *testing.T) {
 	}
 }
 
-// TestClient_UserAgentHeader guards the `gpu` CLI's request-time identity
-// . The CLI is the ONE first-party client that already
-// stamped a distinct, versioned User-Agent before this phase — which is
-// precisely why it needed a test: everything downstream (the auth-layer
-// surface classifier, the daily rollup, the developer-metrics page) reads
+// TestClient_UserAgentHeader guards the `gpu` CLI's request-time identity.
+// The CLI stamps a distinct, versioned User-Agent, which is
+// precisely why it needs a test: everything downstream (the auth-layer
+// surface classifier and usage reporting) reads
 // `gpu/<version> (<os>/<arch>)` off the wire and silently reclassifies CLI
 // traffic as 'unknown' if the header ever changes shape or disappears.
 // Nothing else in the repo asserts it, so a refactor could drop it and every
-// test would still pass while the chart quietly went wrong.
+// test would still pass while the reporting quietly went wrong.
 func TestClient_UserAgentHeader(t *testing.T) {
 	var got string
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

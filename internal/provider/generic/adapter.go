@@ -21,8 +21,8 @@ var _ provider.Provider = (*Adapter)(nil)
 // vendor-neutral CUDA image.
 // CUDA 12.8 build: generic suppliers sell Blackwell (sm_120) cards, and
 // torch builds before cu128 have no sm_120 kernels — the GPU shows up in
-// nvidia-smi but every kernel launch fails ("no kernel image is available").
-// Verified live on a supplier's RTX PRO 6000 with the previous 2.4.1-cu124 tag.
+// nvidia-smi but every kernel launch fails ("no kernel image is available"),
+// as it did on an RTX PRO 6000 with the previous 2.4.1-cu124 tag.
 const defaultDockerImage = "pytorch/pytorch:2.7.1-cuda12.8-cudnn9-devel"
 
 // SupplierLister is the subset of supplier.Store needed by the adapter.
@@ -32,8 +32,8 @@ type SupplierLister interface {
 }
 
 // TokenFunc retrieves a bearer token for authenticating to a supplier.
-// This is injected at construction time; Plan 03 wires the OAuth token flow.
-// For now, a nil TokenFunc causes empty bearer tokens to be sent.
+// It is injected after construction via SetTokenFunc.
+// A nil TokenFunc causes empty bearer tokens to be sent.
 type TokenFunc func(ctx context.Context, s supplier.Supplier) (string, error)
 
 // Adapter implements provider.Provider as a multiplexing adapter over
@@ -67,7 +67,7 @@ func NewAdapter(store SupplierLister, logger *slog.Logger, opts ...ClientOption)
 }
 
 // SetTokenFunc injects the function used to retrieve bearer tokens for supplier calls.
-// This avoids a constructor dependency on the OAuth token cache (wired in Plan 03).
+// This avoids a constructor dependency on the OAuth token cache.
 func (a *Adapter) SetTokenFunc(fn TokenFunc) {
 	a.tokenFunc = fn
 }
@@ -99,7 +99,7 @@ func offeringKey(gpuType provider.GPUType, region string, tier provider.Instance
 }
 
 // ListAvailable polls all active suppliers concurrently for GPU offerings.
-// Per-supplier failures are isolated: one slow/dead supplier does not block others (Pitfall 1).
+// Per-supplier failures are isolated: one slow/dead supplier does not block others.
 // Returns combined offerings from all successful suppliers.
 func (a *Adapter) ListAvailable(ctx context.Context) ([]provider.GPUOffering, error) {
 	suppliers, err := a.store.ListActive(ctx)
@@ -127,7 +127,7 @@ func (a *Adapter) ListAvailable(ctx context.Context) ([]provider.GPUOffering, er
 		go func() {
 			defer wg.Done()
 
-			// Per-supplier 10s timeout (Pitfall 1).
+			// Per-supplier 10s timeout.
 			sCtx, cancel := context.WithTimeout(ctx, listTimeout)
 			defer cancel()
 
@@ -189,13 +189,13 @@ func (a *Adapter) Provision(ctx context.Context, req provider.ProvisionRequest) 
 	// Resolve supplier record.
 	sup, err := a.store.GetBySlug(ctx, slug)
 	if err != nil {
-		// GPU-61: the community supplier slug is an upstream identity and must
+		// The community supplier slug is an upstream identity and must
 		// never reach the customer (this error flows into
 		// Operation.Error.Detail). Keep the slug out of the message.
 		return nil, fmt.Errorf("supplier resolution failed: %w", err)
 	}
 
-	// V5: a server-controlled PinnedImageRef (digest-pinned certified image)
+	// A server-controlled PinnedImageRef (digest-pinned certified image)
 	// ALWAYS overrides the customer-supplied DockerImage — the customer image
 	// must never reach the launch payload on a certified/normalized placement.
 	image := req.DockerImage
@@ -209,7 +209,7 @@ func (a *Adapter) Provision(ctx context.Context, req provider.ProvisionRequest) 
 		image = defaultDockerImage
 	}
 
-	// Build the provision request with startup_script included (D-10).
+	// Build the provision request with startup_script included.
 	pReq := provisionRequest{
 		InstanceID:    req.InstanceID,
 		GPUType:       string(req.GPUType),
@@ -237,7 +237,7 @@ func (a *Adapter) Provision(ctx context.Context, req provider.ProvisionRequest) 
 		// through to the next candidate rather than hard-failing the launch.
 		if isCapacityError(err) {
 			// Preserve the ErrNoCapacity sentinel (engine fall-through depends on
-			// errors.Is), but drop the slug — GPU-61.
+			// errors.Is), but drop the slug.
 			return nil, fmt.Errorf("provision failed: %w", provider.ErrNoCapacity)
 		}
 		// A non-capacity supplier error may embed the supplier's own hostname or
@@ -261,7 +261,7 @@ func (a *Adapter) Provision(ctx context.Context, req provider.ProvisionRequest) 
 }
 
 // GetStatus returns the current status of a supplier-provisioned instance.
-// Routes to the correct supplier using the slug:id encoding in upstreamID (Pitfall 2).
+// Routes to the correct supplier using the slug:id encoding in upstreamID.
 // region is unused — generic adapter routes via the supplier map keyed on
 // the offering's region at provision time, not the call-site region.
 func (a *Adapter) GetStatus(ctx context.Context, upstreamID, region string) (*provider.InstanceStatus, error) {
@@ -279,7 +279,7 @@ func (a *Adapter) GetStatus(ctx context.Context, upstreamID, region string) (*pr
 	token := a.getToken(ctx, *sup)
 	resp, err := a.client.GetStatus(ctx, *sup, token, instanceID)
 	if err != nil {
-		// GPU-61: supplier API errors may name the supplier — log, return neutral.
+		// Supplier API errors may name the supplier — log, return neutral.
 		a.logger.Error("generic: supplier status fetch failed",
 			slog.String("supplier", slug), slog.String("error", err.Error()))
 		return nil, errors.New("status fetch failed on the selected supplier")
@@ -305,7 +305,7 @@ func (a *Adapter) Terminate(ctx context.Context, upstreamID, region string) erro
 
 	token := a.getToken(ctx, *sup)
 	if err := a.client.Terminate(ctx, *sup, token, instanceID); err != nil {
-		// GPU-61: supplier API errors may name the supplier — log, return neutral.
+		// Supplier API errors may name the supplier — log, return neutral.
 		a.logger.Error("generic: supplier terminate failed",
 			slog.String("supplier", slug), slog.String("error", err.Error()))
 		return errors.New("terminate failed on the selected supplier")

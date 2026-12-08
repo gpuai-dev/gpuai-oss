@@ -3,7 +3,7 @@
 // Mental model: "plain REST over a public plan catalog with an authenticated
 // account surface." GET /v2/plans carries every Cloud GPU plan with
 // whole-instance hourly USD pricing and the per-plan region list (spread over
-// two plan types since ~2026-10-12, see listGPUPlans); instances
+// two plan types, see listGPUPlans); instances
 // are classic VMs (POST /v2/instances with a numeric os_id and base64
 // cloud-init user_data). The catalog endpoint is PUBLIC — it answers 200 even
 // with a bad token — so ListAvailable probes GET /v2/account first to keep a
@@ -50,11 +50,11 @@ const (
 	// with "server is currently locked" (400, or 409 during an upstream
 	// incident) while a freshly created instance is still settling, and a
 	// short-lived attempt ladder simply gives up inside that window and
-	// STRANDS a billing VM. That is the 2026-09-06 leak: a 409 during a Vultr
-	// API outage exhausted the old 3-attempt/~7s ladder, the smoke instance
-	// survived teardown and billed for 44h / ~$41, taking the account
-	// negative. 4 min gives ample margin over the settle window; a caller with its own deadline (the lifecycle
-	// harness's wall clock) keeps that instead — contextWithDefaultTimeout.
+	// STRANDS a billing VM: a 409 during a Vultr API outage can outlast a
+	// few-second ladder, and the instance then survives teardown and keeps
+	// billing. 4 min gives ample margin over the settle window; a caller with
+	// its own deadline (the lifecycle harness's wall clock) keeps that
+	// instead — contextWithDefaultTimeout.
 	terminateTimeout = 4 * time.Minute
 )
 
@@ -74,8 +74,7 @@ func WithBaseURL(url string) ClientOption { return func(c *Client) { c.baseURL =
 // WithHTTPClient overrides the HTTP client.
 func WithHTTPClient(hc *http.Client) ClientOption { return func(c *Client) { c.httpClient = hc } }
 
-// NewClient creates a Vultr API client. Auth is `Authorization: Bearer <key>`
-// (live-verified 2026-08-11).
+// NewClient creates a Vultr API client. Auth is `Authorization: Bearer <key>`.
 func NewClient(apiKey string, opts ...ClientOption) *Client {
 	c := &Client{
 		apiKey:     apiKey,
@@ -154,7 +153,7 @@ func (c *Client) do(ctx context.Context, method, path string, body, result any) 
 		// retry can NEVER succeed until ops act, so they must not map to the
 		// retryable ErrNoCapacity. ErrQuotaExceeded makes the API layer alert
 		// ops (an error log line) and steer the customer instead of inviting a retry. All
-		// three phrases were hit LIVE on 2026-08-14 as opaque HTTP 400/401
+		// three phrases arrive as opaque HTTP 400/401
 		// provision failures:
 		//   - "This product requires a minimum deposit of $50" (400)
 		//   - "You have reached the maximum monthly fee limit for this
@@ -286,14 +285,14 @@ func (p plan) isGPU() bool {
 }
 
 // listGPUPlans returns every Cloud GPU plan. It walks the UNFILTERED catalog
-// and keeps rows with a GPU brand rather than asking for ?type=vcg: around
-// 2026-10-12 Vultr moved every whole-GPU A16/A40/A100/H100/B200 plan to a new
+// and keeps rows with a GPU brand rather than asking for ?type=vcg:
+// Vultr moved every whole-GPU A16/A40/A100/H100/B200 plan to a new
 // "vdm" type (same vcg-* ids, same POST /instances deploy) and left only three
 // stocked-out L40S plans under "vcg". The type filter silently shrank our
 // catalog to zero deployable rows, so vultr went dark with every poll green;
 // the state probe's dead-SKU check was the only thing that noticed. Filtering
-// on gpu_brand survives the next re-typing. The endpoint is public; 139 rows
-// live 2026-11-04 against a per_page cap of 500, cursor-walked anyway.
+// on gpu_brand survives the next re-typing. The endpoint is public; the
+// catalog fits inside the per_page cap of 500 but is cursor-walked anyway.
 func (c *Client) listGPUPlans(ctx context.Context) ([]plan, error) {
 	var out []plan
 	cursor := ""
@@ -327,7 +326,7 @@ func (c *Client) listGPUPlans(ctx context.Context) ([]plan, error) {
 }
 
 // checkAuth probes the authenticated account endpoint. GET /plans is PUBLIC
-// (answers 200 to a bad token, live-verified 2026-08-11), so without this
+// (answers 200 to a bad token), so without this
 // probe a revoked key would keep the catalog green while every provision
 // 401s. The response body (account email/billing) is deliberately discarded
 // and never logged.
@@ -339,8 +338,8 @@ func (c *Client) checkAuth(ctx context.Context) error {
 // AccountBalance returns the account's remaining prepaid credit runway in USD
 // via GET /account, for the supplier balance guard
 // (tests/providers/balance_test.go, daily live-test clock). Vultr reports
-// deposited credit as a NEGATIVE balance (live 2026-08-14: a $50 PayPal
-// deposit shows `"balance": -60, "last_payment_amount": -50`) while
+// deposited credit as a NEGATIVE balance (e.g. a $50
+// deposit shows `"last_payment_amount": -50`) while
 // pending_charges accrues POSITIVE against it, so runway =
 // -balance - pending_charges. A postpaid/overdrawn account therefore probes
 // negative and reds the guard — exactly the alarm we want before Vultr stops

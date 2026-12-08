@@ -11,7 +11,7 @@ import (
 )
 
 // bannedKeysRe matches any field name that would leak upstream provider data
-// into a public API response. PRIV-08 contract: every public response wire
+// into a public API response. Privacy contract: every public response wire
 // type is checked against this pattern via JSON marshalling, so the test
 // catches both struct-tag drift AND ad-hoc map[string]any responses that
 // might emit a banned key.
@@ -28,7 +28,7 @@ import (
 //   - wg_public, wg_private, wg_address, wg_key   — WireGuard secrets
 //   - frp_remote_port, frp_token, frp_internal_token — FRP tunnel secrets
 //   - internal_token — generic internal-API auth bearer
-//   - supplier(_|$) — Plan 30.1-05 supplier-direct surface (catches
+//   - supplier(_|$) — the supplier-direct surface (catches
 //     supplier_node_id, supplier_node, supplier_secret, etc. without
 //     false-matching `supplied_ssh_key` or similar adjacent terms).
 //
@@ -38,9 +38,9 @@ var bannedKeysRe = regexp.MustCompile(`(?i)(upstream_provider|upstream_id|upstre
 
 // TestNoUpstreamLeakage_Catalog asserts the public catalog wire types
 // (GPUType, Pricing) never marshal a banned key. This test is the
-// foundation of the field-level privacy guard: subsequent Wave 5 plans
-// (18-13 SSHKey, 18-14 Instance/Operation, 18-15 UsageBucket,
-// 18-16 WebhookEndpoint) APPEND their own wire types to the rows[]
+// foundation of the field-level privacy guard: other resources
+// (SSHKey, Instance/Operation, UsageBucket,
+// WebhookEndpoint) APPEND their own wire types to the rows[]
 // fixture in this file. They MUST NOT rewrite the test or add endpoint
 // exercising — the field-level contract is the strongest guarantee
 // because struct tags determine wire shape independent of handler logic.
@@ -50,16 +50,16 @@ func TestNoUpstreamLeakage_Catalog(t *testing.T) {
 	rows := []any{
 		public.GPUType{GPUType: "h100_sxm", VRAMGB: 80},
 		public.Pricing{GPUType: "h100_sxm", Region: "us-west", Tier: "on_demand", PricePerHour: 2.5, Available: 8},
-		// Plan 18-13: SSHKey wire shape — id/name/fingerprint/created_at only.
+		// SSHKey wire shape — id/name/fingerprint/created_at only.
 		public.SSHKey{ID: "k1", Name: "test", Fingerprint: "SHA256:abc", CreatedAt: time.Now()},
-		// Plan 18-14: Instance + Operation wire shapes. Instance excludes
+		// Instance + Operation wire shapes. Instance excludes
 		// upstream_provider, upstream_id, upstream_ip, hostname, wg_*,
 		// frp_remote_port, internal_token by structural omission;
 		// Operation excludes api_key_id, org_id, metadata, version
 		// (FSM-internal). Either struct gaining a leaky field via tag
 		// drift fails this test at CI time.
 		public.Instance{ID: "gpu-abc", Status: "running", GPUType: "h100", GPUCount: 1, Tier: "on_demand", Region: "us-west", PricePerHour: 2.5, CreatedAt: time.Now()},
-		// Plan 30.1-05: Supplier-bound Instance fixture. Same Instance
+		// Supplier-bound Instance fixture. Same Instance
 		// wire type as the on-demand row above — the privacy guarantee
 		// is that ssh_host / ssh_user / host_credential_ref /
 		// supplier_direct never appear in the wire shape, regardless of
@@ -70,7 +70,7 @@ func TestNoUpstreamLeakage_Catalog(t *testing.T) {
 		// to confirm marshaling produces no surprises.
 		public.Instance{ID: "gpu-sup1", Status: "running", GPUType: "h100", GPUCount: 1, Tier: "reserved", Region: "us-west", PricePerHour: 0, CreatedAt: time.Now()},
 		public.Operation{OperationID: "00000000-0000-0000-0000-000000000001", Kind: "instance.create", State: "pending", CreatedAt: time.Now(), UpdatedAt: time.Now()},
-		// Plan 58-02: community-flagged Pricing row. The community badge is a
+		// Community-flagged Pricing row. The community badge is a
 		// name-derived boolean ATTRIBUTE (field `community`, never `supplier_*`),
 		// so it must NOT trip bannedKeysRe. This fixture keeps the guard actively
 		// covering the new wire shape as the badge threads through the catalog.
@@ -100,7 +100,7 @@ func TestNoUpstreamLeakage_Catalog(t *testing.T) {
 // "supplier_direct" / "ssh_host" / "ssh_user" / "host_credential_ref" /
 // "supplier_node" appearing as VALUES in any public wire response, in
 // addition to the field-name guard above. This is the standing CI defense
-// for success criterion #6 of Phase 30.1: supplier identity never leaks.
+// for success criterion #6 of supplier identity never leaks.
 //
 // Why the value-level scan in addition to bannedKeysRe: the field-name
 // regex only catches JSON keys. A future bug could smuggle supplier
@@ -111,8 +111,6 @@ func TestNoUpstreamLeakage_Catalog(t *testing.T) {
 // or a status field that takes on the literal "supplier_direct" string.
 // The value-level scan blocks both vectors. All wire types that flow to
 // public surface get re-checked here.
-//
-// Plan 30.1-05.
 func TestNoSupplierLeakage_ValueLevel(t *testing.T) {
 	rows := []any{
 		public.GPUType{GPUType: "h100_sxm", VRAMGB: 80},
@@ -121,7 +119,7 @@ func TestNoSupplierLeakage_ValueLevel(t *testing.T) {
 		// Supplier-bound Instance fixture — same wire type as on-demand.
 		public.Instance{ID: "gpu-sup1", Status: "running", GPUType: "h100", GPUCount: 1, Tier: "reserved", Region: "us-west", PricePerHour: 0, CreatedAt: time.Now()},
 		public.Operation{OperationID: "00000000-0000-0000-0000-000000000001", Kind: "instance.create", State: "pending", CreatedAt: time.Now(), UpdatedAt: time.Now()},
-		// Plan 58-02: community-flagged Pricing row — value-level scan confirms
+		// Community-flagged Pricing row — value-level scan confirms
 		// the badge never smuggles a forbidden supplier/upstream literal.
 		public.Pricing{GPUType: "rtx_4090", Region: "us-west", Tier: "on_demand", PricePerHour: 0.2, Available: 1, Community: true},
 		// Hardware-spec integers never carry a supplier/upstream literal value.

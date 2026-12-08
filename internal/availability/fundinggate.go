@@ -10,12 +10,13 @@ import (
 
 // FundingGate is the provider-level "account unfunded" circuit.
 //
-// WHY IT EXISTS: on 2026-09-21→23 two prepaid upstream accounts hit $0 and for
-// ~30-37h we kept selling them. Every launch was refused at CREATE time (an
-// "insufficient credit" or "balance too low" error from the upstream) — ~3,200
-// failed launch requests across 36 orgs. The launch-outcome breaker
-// (launchbreaker.go) never fired because it only scores launches the provider
-// ACCEPTED; a create-time refusal never reaches it. And an unfunded account is
+// WHY IT EXISTS: when a prepaid upstream account runs out of credit, every
+// launch routed to it is refused at CREATE time (an "insufficient credit" or
+// "balance too low" error from the upstream), and without a gate the catalog
+// keeps selling that provider until someone tops the account up. The
+// launch-outcome breaker (launchbreaker.go) does not fire because it only
+// scores launches the provider ACCEPTED; a create-time refusal never reaches
+// it. And an unfunded account is
 // not a (provider, gpu_type) problem anyway: it is the whole supplier.
 //
 // Semantics: Trip suspends a provider for placement for the cooldown (default
@@ -140,7 +141,7 @@ func (g *FundingGate) Trip(providerName, source, detail string, loud bool) bool 
 		)
 	}
 	if alert {
-		// The alert IS this line (ALRT-02): route it with log-based alerting
+		// The alert IS this line: route it with log-based alerting
 		// on the message. Deliberately WITHOUT detail: that is the raw
 		// upstream error string, which stays on the Warn line in the log group
 		// and never rides the alert route (same rule as upstreamalert).

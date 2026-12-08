@@ -9,7 +9,7 @@ import (
 )
 
 // vramOffering builds a GPUOffering carrying the fields the template
-// auto-select path filters on (TMPL-04): GPU type, per-GPU VRAM, price, and
+// auto-select path filters on: GPU type, per-GPU VRAM, price, and
 // availability. One GPU per offering (templates are single-GPU in v1).
 func vramOffering(gpuType string, vramGB int, price float64, avail int) provider.GPUOffering {
 	return provider.GPUOffering{

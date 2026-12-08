@@ -12,7 +12,7 @@ import (
 
 // Pagination defaults are higher than the dashboard's 20/100 because the
 // public API targets programmatic / SDK consumers who page in larger
-// batches. Per D-13 (CONTEXT.md): default 50, max 200.
+// batches: default 50, max 200.
 const (
 	// DefaultPageSize is returned when ?limit is absent.
 	DefaultPageSize = 50
@@ -33,7 +33,7 @@ type PageParams struct {
 
 // Page is the public-API list response envelope. NextCursor is *string so
 // the field can JSON-emit `null` (no more pages) rather than be omitted.
-// Per D-13: response shape `{data: [...], next_cursor: "..."|null}`.
+// Per response shape `{data: [...], next_cursor: "..."|null}`.
 type Page[T any] struct {
 	Data       []T     `json:"data"`
 	NextCursor *string `json:"next_cursor"`

@@ -50,8 +50,8 @@ type Provider interface {
 // default — every datacenter adapter provisions).
 //
 // An AVAILABILITY-ONLY adapter — one that surfaces catalog inventory via
-// ListAvailable but whose Provision deterministically fails (the community
-// adapter pre-Phase-59, whose lifecycle methods are ErrNotImplemented stubs) —
+// ListAvailable but whose Provision deterministically fails (an adapter whose
+// lifecycle methods are ErrNotImplemented stubs) —
 // implements this returning false. The provision engine then excludes the
 // adapter from the candidate set entirely, instead of burning one of its
 // bounded fallback attempts per offering on a candidate that can never

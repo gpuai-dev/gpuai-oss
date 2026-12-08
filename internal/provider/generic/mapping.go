@@ -38,8 +38,8 @@ type provisionRequest struct {
 	SSHPublicKeys []string `json:"ssh_public_keys,omitempty"`
 	DockerImage   string   `json:"docker_image,omitempty"`
 	StartupScript string   `json:"startup_script,omitempty"`
-	// RegistryAuth authenticates a private docker_image pull (custom images
-	// Phase 2) — an ADDITIVE field in the supplier API spec; suppliers that
+	// RegistryAuth authenticates a private docker_image pull for custom
+	// images — an ADDITIVE field in the supplier API spec; suppliers that
 	// predate it ignore it and the pull simply fails on a private image.
 	// Secret: carried only on this outbound body, never logged.
 	RegistryAuth *registryAuth `json:"registry_auth,omitempty"`
@@ -75,12 +75,12 @@ type statusResponse struct {
 // --- Mapping functions ---
 
 // toGPUOfferings converts a supplier's available response into provider.GPUOffering slices.
-// Provider is always "generic" -- never the supplier slug (privacy: Pitfall 6).
+// Provider is always "generic" -- never the supplier slug (privacy).
 //
 // PricePerHour is the WHOLE-NODE wholesale rate copied through unchanged (never
 // multiplied by gpu_count), the invariant the spot-bid logic in
 // internal/provision/engine.go relies on.
-// Verified against a live supplier 2026-09-01 (GPU-64): it reports a flat
+// A supplier reports a flat
 // per-GPU rate scaled by gpu_count, i.e. price_per_hour already covers the whole
 // node, so multiplying here would overcharge an N-GPU node N-fold.
 func toGPUOfferings(resp *availableResponse, _ string) []provider.GPUOffering {
@@ -110,7 +110,7 @@ func toGPUOfferings(resp *availableResponse, _ string) []provider.GPUOffering {
 }
 
 // toProvisionResult converts a supplier's provision response into a provider.ProvisionResult.
-// UpstreamID is encoded as "slug:id" for routing (Pitfall 2).
+// UpstreamID is encoded as "slug:id" for routing.
 func toProvisionResult(resp *provisionResponse, supplierSlug string) *provider.ProvisionResult {
 	return &provider.ProvisionResult{
 		UpstreamID:            supplierSlug + ":" + resp.UpstreamID,

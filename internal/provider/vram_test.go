@@ -88,7 +88,7 @@ func TestNormalizeVRAM(t *testing.T) {
 		want     int
 	}{
 		// Measurement noise (nvidia-smi MiB→GiB, net of ECC) → nameplate.
-		// These are the exact figures prod advertised on 2026-08-13.
+		// These are figures an upstream advertises.
 		{"b200 measured", GPUTypeB200, 179, 192},
 		{"h200 measured", GPUTypeH200SXM, 140, 141},
 		{"l40s measured", GPUTypeL40S, 45, 48},
@@ -126,7 +126,7 @@ func TestNormalizeVRAM(t *testing.T) {
 	}
 }
 
-// GPU-87: the suggestion list behind the "compatible GPU types" escape hatch in
+// The suggestion list behind the "compatible GPU types" escape hatch in
 // the template-floor rejection. A customer told only "rtx_a4000 is too small"
 // has to guess the next type; naming the qualifying types ends the retry loop.
 func TestGPUTypesWithVRAMAtLeast(t *testing.T) {

@@ -11,7 +11,7 @@
 // spaces, `$`, backticks, `;`, newlines) is structurally unrepresentable in a
 // valid reference. Downstream escaping is therefore defense in depth, not the
 // primary control — parity with how tunnel.ValidateBootstrapData treats
-// server-controlled refs (V5: this package is what makes a CUSTOMER string
+// server-controlled refs (this package is what makes a CUSTOMER string
 // safe enough to enter that pipeline at all).
 package imageref
 

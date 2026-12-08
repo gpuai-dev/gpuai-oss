@@ -15,14 +15,14 @@ import (
 // and the provision fall-through loop. Both are provider-agnostic — they use
 // FAKE stubs, not any real adapter:
 //
-//  1. The availability-only capability gate (CR-01 fix): ANY provider that
+//  1. The availability-only capability gate: ANY provider that
 //     implements provider.ProvisionCapability with Provisionable()==false never
 //     enters SelectProviderCandidates' candidate set at all, so N cheap
 //     same-SKU offerings from such a provider can never burn the engine's
 //     bounded provision attempts or starve same-SKU datacenter stock
 //     (TestProvision_AvailabilityOnlyProviderNeverCandidate /
-//     TestSelectProviderCandidates_ExcludesAvailabilityOnly). NOTE: as of Phase
-//     59 (Plan 59-08) the community adapter reports Provisionable()==true and is
+//     TestSelectProviderCandidates_ExcludesAvailabilityOnly). NOTE: the
+//     community adapter reports Provisionable()==true and is
 //     a LIVE candidate — its end-to-end path is proven by
 //     internal/provision.TestProvision_Community. These two tests therefore pin
 //     the engine's GENERIC gate with a synthetic availabilityOnlyStub, and no
@@ -92,14 +92,14 @@ func fallbackStub(name string, price float64, notImplemented bool, upstreamID st
 // availabilityOnlyStub decorates a stubProvider with the availability-only
 // capability (Provisionable() == false). It is a SYNTHETIC test double for the
 // engine's generic eligibility gate — NOT a model of any real adapter. (The
-// community adapter is a live, provisionable candidate as of Phase 59, Plan
-// 59-08; see internal/communitycloud/adapter.go and
+// community adapter is a live, provisionable candidate; see
+// internal/communitycloud/adapter.go and
 // internal/provision.TestProvision_Community.)
 type availabilityOnlyStub struct{ *stubProvider }
 
 func (availabilityOnlyStub) Provisionable() bool { return false }
 
-// TestProvision_AvailabilityOnlyProviderNeverCandidate is the CR-01 regression
+// TestProvision_AvailabilityOnlyProviderNeverCandidate is the regression
 // test for the GENERIC eligibility gate: a synthetic availability-only provider
 // emitting THREE cheap same-SKU offerings (one candidate each pre-fix, enough to
 // exhaust all maxProvisionAttempts=3 on ErrNotImplemented stubs) plus one pricier
@@ -219,7 +219,7 @@ func TestProvision_ErrNotImplementedCandidate_FallsThrough(t *testing.T) {
 // TestProvision_AllErrNotImplemented_FailsCleanly proves the degenerate case:
 // when EVERY candidate returns ErrNotImplemented, the engine exhausts its
 // bounded attempts and returns the "all providers failed" error wrapping the
-// sentinel — no panic, no hang (T-58-06 bounded to at most 3 attempts).
+// sentinel — no panic, no hang (bounded to at most 3 attempts).
 func TestProvision_AllErrNotImplemented_FailsCleanly(t *testing.T) {
 	c1 := fallbackStub("community", 1.0, true, "")
 	c2 := fallbackStub("community2", 2.0, true, "")

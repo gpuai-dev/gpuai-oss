@@ -113,12 +113,12 @@ func TestParseScopes(t *testing.T) {
 	}
 }
 
-// TestFullAccessCoversAllResources is the Pitfall 7 guard.
+// TestFullAccessCoversAllResources is the shortcut-drift guard.
 // Ensures the FullAccess short-circuit covers every KnownResources entry
-// for both read and write — protecting against drift when a future plan
+// for both read and write — protecting against drift when a later change
 // adds a new resource family.
 //
-// Phase 86 Plan 11 (SEC-03) narrowed it: entries in explicitWriteGrantResources
+// One narrowing: entries in explicitWriteGrantResources
 // are exempt at WRITE, because for those the short-circuit is DELIBERATELY not
 // reached. Skipping them here is not a weakening of this guard — the property
 // they need is the opposite one, and it is asserted positively in
@@ -137,13 +137,13 @@ func TestFullAccessCoversAllResources(t *testing.T) {
 	}
 }
 
-// TestStandardCoversAllResources is the Pitfall 7 guard for the standard
-// shortcut (Phase 39, D-02). At the SCOPE layer standard grants full
+// TestStandardCoversAllResources is the shortcut-drift guard for the standard
+// shortcut. At the SCOPE layer standard grants full
 // capability on every KnownResources entry — the admin/key-management
 // restriction is the request-time DB-role check, not the scope, because the
 // public surface has no key-management resource. Protects against drift when
-// a future plan adds a new resource family.
-// (Phase 86 Plan 11: explicit-grant-only resources are exempt at WRITE — see
+// a later change adds a new resource family.
+// (explicit-grant-only resources are exempt at WRITE — see
 // TestFullAccessCoversAllResources' note and TestExplicitGrantOnlyResources.)
 func TestStandardCoversAllResources(t *testing.T) {
 	s := Scopes{Standard: true}
@@ -159,7 +159,7 @@ func TestStandardCoversAllResources(t *testing.T) {
 	}
 }
 
-// TestExplicitGrantOnlyResources is the POSITIVE half of the SEC-03 carve-out,
+// TestExplicitGrantOnlyResources is the POSITIVE half of the explicit-grant carve-out,
 // and the reason the three skips above are safe.
 //
 // Without it, a future "cleanup" that deleted explicitWriteGrantResources and
@@ -169,10 +169,10 @@ func TestStandardCoversAllResources(t *testing.T) {
 // asserts the DENIALS directly rather than deriving them from the map.
 func TestExplicitGrantOnlyResources(t *testing.T) {
 	if len(explicitWriteGrantResources) == 0 {
-		t.Fatal("explicitWriteGrantResources is empty — if the carve-out was removed, that is a SEC-03 decision to make deliberately, not by deleting a map")
+		t.Fatal("explicitWriteGrantResources is empty — if the carve-out was removed, that is a security decision to make deliberately, not by deleting a map")
 	}
 	if !explicitWriteGrantResources["autolaunch"] {
-		t.Fatal("autolaunch left explicitWriteGrantResources: autolaunch:write authorizes UNATTENDED spending days after consent, and must never be covered by full_access/standard/read_only (Phase 86 Plan 11, T-86-44)")
+		t.Fatal("autolaunch left explicitWriteGrantResources: autolaunch:write authorizes UNATTENDED spending days after consent, and must never be covered by full_access/standard/read_only")
 	}
 
 	// No shortcut reaches autolaunch:write. These are the three shapes every
@@ -183,7 +183,7 @@ func TestExplicitGrantOnlyResources(t *testing.T) {
 		"read_only":   {ReadOnly: true},
 	} {
 		if s.Allows("autolaunch", string(ScopeWrite)) {
-			t.Errorf("%s grants autolaunch:write — every key issued before Phase 86 would have acquired standing spend authority on deploy", name)
+			t.Errorf("%s grants autolaunch:write — every key issued before auto-launch existed would acquire standing spend authority on deploy", name)
 		}
 	}
 
@@ -199,7 +199,7 @@ func TestExplicitGrantOnlyResources(t *testing.T) {
 	}
 
 	// READ is deliberately NOT carved out: listing and inspecting rules is not
-	// spend, and cancelling must never be harder than holding (T-86-84).
+	// spend, and cancelling must never be harder than holding.
 	for name, s := range map[string]Scopes{
 		"full_access": {FullAccess: true},
 		"standard":    {Standard: true},
@@ -211,7 +211,7 @@ func TestExplicitGrantOnlyResources(t *testing.T) {
 	}
 }
 
-// TestScopesStillCover pins the fire-time comparison plan 19's firer runs
+// TestScopesStillCover pins the fire-time comparison the auto-launch firer runs
 // before replaying a frozen spec: the consenting key must still allow
 // everything it allowed at consent.
 func TestScopesStillCover(t *testing.T) {
@@ -279,27 +279,27 @@ func TestScopesStillCover(t *testing.T) {
 // full_access AND standard shortcuts auto-grant write on every entry in this
 // list (see Allows), so adding a resource silently extends every
 // member-minted standard key issued to date. That is fine for ordinary
-// resource families, but would defeat SEC-03 if the new resource is
+// resource families, but is a privilege escalation if the new resource is
 // privileged (key management, org administration, billing mutation beyond
 // today's surface). This test forces that decision to be explicit: when you
 // add a resource, either confirm the standard auto-grant is safe for it, or
 // stop standard short-circuiting in Allows and enumerate its grants — then
 // update this pin.
 //
-// "watch" (Phase 86 Plan 05, MKT-05): auto-grant CONFIRMED SAFE. Watch rules
+// "watch": auto-grant CONFIRMED SAFE. Watch rules
 // are zero-spend notification preferences; no field on the resource reaches the
 // provisioning path, and auto-launch — the resource that CAN spend — is a
-// structurally separate one behind its own consent gate (D-18). So a
+// structurally separate one behind its own consent gate. So a
 // standard-scoped key gaining watch:write gains no new ability to spend money.
 //
-// "market" (Phase 86 Plan 07, MKT-03): auto-grant CONFIRMED SAFE. The family is
+// "market": auto-grant CONFIRMED SAFE. The family is
 // READ-ONLY — its only route is GET /v1/market-history. A market:write grant
 // therefore reaches no handler at all: there is nothing to mutate and nothing
 // to spend, so a standard key gaining it gains the ability to read a chart.
-// If a future plan adds a WRITE route under this family, that safety argument
+// If a later change adds a WRITE route under this family, that safety argument
 // stops holding and this pin has to be re-decided rather than re-typed.
 //
-// "autolaunch" (Phase 86 Plan 11, MKT-09): auto-grant REFUSED — the first
+// "autolaunch": auto-grant REFUSED — the first
 // entry in this list for which the answer is no, and the case the "or stop
 // standard short-circuiting in Allows and enumerate its grants" clause above
 // was written for. `autolaunch:read` is ordinary. `autolaunch:write` is
@@ -313,7 +313,7 @@ func TestScopesStillCover(t *testing.T) {
 // STANDING, FROZEN, UNATTENDED purchase order that fires days or weeks later
 // with nobody watching. Different authority CLASS, not the same authority on a
 // delay. A blanket short-circuit would grant it to every key already issued —
-// including keys minted long before this phase existed, whose holders were
+// including keys minted long before auto-launch existed, whose holders were
 // never told — the moment this deploys. The per-rule ceiling, max runtime, org
 // burn cap and spending limit bound the SIZE of an unattended purchase; none of
 // them is consent to unattended purchasing at all.
@@ -325,17 +325,17 @@ func TestScopesStillCover(t *testing.T) {
 func TestKnownResourcesPinned(t *testing.T) {
 	want := []string{"instances", "ssh_keys", "billing", "webhooks", "serverless", "community", "watch", "market", "autolaunch"}
 	if len(KnownResources) != len(want) {
-		t.Fatalf("KnownResources changed (got %v, pinned %v) — decide whether the standard-scope auto-grant is safe for the new resource (SEC-03), then update this pin", KnownResources, want)
+		t.Fatalf("KnownResources changed (got %v, pinned %v) — decide whether the standard-scope auto-grant is safe for the new resource, then update this pin", KnownResources, want)
 	}
 	for i, r := range want {
 		if KnownResources[i] != r {
-			t.Fatalf("KnownResources[%d] = %q, pinned %q — decide whether the standard-scope auto-grant is safe for the change (SEC-03), then update this pin", i, KnownResources[i], r)
+			t.Fatalf("KnownResources[%d] = %q, pinned %q — decide whether the standard-scope auto-grant is safe for the change, then update this pin", i, KnownResources[i], r)
 		}
 	}
 }
 
 // ---------------------------------------------------------------------------
-// The mint boundary (Phase 86 Plan 23, A CR-03 / A WR-06)
+// The mint boundary
 // ---------------------------------------------------------------------------
 
 // TestExplicitWriteGrantResourcesIsReadOnlyToCallers: the accessor exists so
@@ -362,7 +362,7 @@ func TestExplicitWriteGrantResourcesIsReadOnlyToCallers(t *testing.T) {
 	}
 }
 
-// TestValidateMintScopes_RefusesTheMixedShape is A WR-06. A shortcut key plus
+// TestValidateMintScopes_RefusesTheMixedShape: a shortcut key plus
 // per-resource entries is stored as written and parsed as the shortcut ALONE,
 // so a customer who adds {"autolaunch":"write"} to their existing full_access
 // body gets a 201 and a key that still cannot create rules.

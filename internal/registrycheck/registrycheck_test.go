@@ -221,7 +221,7 @@ func TestCheckDigestPinnedRef(t *testing.T) {
 	}
 }
 
-// TestCheckWrongCredentials pins the Phase-2 error split: a refusal WITH
+// TestCheckWrongCredentials pins the error split: a refusal WITH
 // credentials is ErrAuthFailed (fix your login), not ErrPrivate.
 func TestCheckWrongCredentials(t *testing.T) {
 	mux := http.NewServeMux()

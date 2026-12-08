@@ -232,8 +232,8 @@ func TestPoller_PlacementMemoryIndexesListedRows(t *testing.T) {
 // The never-empty-a-shape guard holds through last-known-good retention: the
 // snapshot keeps the held rows, so a GPU shape whose only row is held stays
 // listed while the provider's poll fails, and a hold that lapses during the
-// outage lists its row again. Proven before the fix: the RTX 4090 x1 shape
-// vanished on the retained cycle.
+// outage lists its row again. Without the guard the single-row shape
+// vanishes on the retained cycle.
 func TestPoller_RetentionKeepsLastRowOfShape(t *testing.T) {
 	only := provider.GPUOffering{Provider: "alpha", GPUType: provider.GPUTypeRTX4090, GPUCount: 1, PricePerHour: 0.33,
 		Tier: provider.TierOnDemand, Region: "us-east", AvailableCount: 2}

@@ -2,16 +2,16 @@ package public
 
 import "github.com/gpuai-dev/gpuai-oss/internal/privacy"
 
-// provider_scrub.go — GPU-61. Upstream provider identities must never reach a
-// customer-facing byte (INFPRIV-01..06 extend to the provisioning surface, not
+// provider_scrub.go — Upstream provider identities must never reach a
+// customer-facing byte (extend to the provisioning surface, not
 // just inference). The one field on the public API that carries a raw adapter
 // error string is Operation.Error.Detail (see handlers_operations.go
 // operationToResponse, and the "may contain upstream provider hints" note in
 // handlers_instances.go): a capacity failure names the broker on the exact path
 // customers scrutinise hardest — failures.
 //
-// GPU-90 moved the implementation (the brand token list and the whole-word
-// regex) into internal/privacy so the fine-tuning error paths, which
+// The implementation (the brand token list and the whole-word
+// regex) lives in internal/privacy so the fine-tuning error paths, which
 // live outside package public, share ONE list instead of forking a second copy
 // that would drift. This file is now a thin package-local wrapper: the callers
 // below and provider_scrub_test.go keep their existing shape, and there is a

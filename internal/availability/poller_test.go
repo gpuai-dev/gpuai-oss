@@ -321,8 +321,8 @@ func TestCollectOfferings_PerProviderMarkup(t *testing.T) {
 
 // TestCollectOfferings_MinRetailMarkupFloor proves WithMinRetailMarkup threads
 // the retail floor into cache-write pricing: a 0%-markup provider whose
-// sub-cent wholesale used to round DOWN below cost (the audited l40 0.792 →
-// 0.79 regression) is published at the floored 0.84 (0.792 × 1.05, ceil to
+// sub-cent wholesale would round DOWN below cost (0.792 → 0.79) is
+// published at the floored 0.84 (0.792 × 1.05, ceil to
 // cent) on BOTH the customer snapshot and its staff twin.
 func TestCollectOfferings_MinRetailMarkupFloor(t *testing.T) {
 	registry := provider.NewRegistry()
@@ -361,10 +361,8 @@ func TestCollectOfferings_MinRetailMarkupFloor(t *testing.T) {
 }
 
 // TestPoller_DropsSpotOfferingsSitewide pins the sitewide spot kill-switch in
-// poller.go (PR #318, e9a7b222, 2026-07-18 "disable spot instances sitewide
-// (unreliable)"). The guard is provider-agnostic and has NO environment
-// conditional, so demo and production both publish zero spot rows — verified
-// live on 2026-09-03 (0 of 230 prod rows, 0 of 200 demo rows).
+// poller.go. The guard is provider-agnostic and has NO environment
+// conditional, so every deployment publishes zero spot rows.
 //
 // This is a PIN, not a behavioral assertion we want to keep forever: the
 // customer-facing surfaces (CLI --tier help, docs, MCP tool descriptions,
@@ -372,7 +370,7 @@ func TestCollectOfferings_MinRetailMarkupFloor(t *testing.T) {
 // capacity is currently unavailable BECAUSE of this guard. Deleting the guard
 // without also flipping that copy would silently make the docs lie in the
 // other direction, so the guard and the copy must change in lockstep. Re-enabling
-// spot is a future item gated on reliability monitoring (phase 85, D-09).
+// spot is a future item gated on reliability monitoring.
 //
 // Full poll cycle on purpose: the drop must hold at the cache boundary that
 // the API, CLI, MCP and frontend all read from — both the customer catalog
@@ -752,9 +750,8 @@ func TestCollectOfferings_RetainedMergesWithFreshProviders(t *testing.T) {
 // TestCollectOfferings_FloorWarnOncePerProvider — a provider whose configured
 // markup prices below the cost floor triggers exactly ONE aggregated warn per
 // cycle (count + distinct gpu types), no matter how many of its offerings the
-// floor clamps; a healthy-margin provider in the same cycle emits none. The
-// per-offer warn this replaced logged 12.8k lines/hour for one 0%-markup
-// provider (2026-08-10 demo measurement).
+// floor clamps; a healthy-margin provider in the same cycle emits none. A
+// per-offer warn would repeat the same fact for every offer on every cycle.
 func TestCollectOfferings_FloorWarnOncePerProvider(t *testing.T) {
 	registry := provider.NewRegistry()
 	registry.Register(newFakeProvider("cheap", []provider.GPUOffering{
@@ -869,18 +866,18 @@ func TestLocalFallback_ExpiresWithTTL(t *testing.T) {
 // for a provider carrying a partner cost discount — through the REAL poller
 // path, not a direct RetailPrice call.
 //
-// This pins the wiring seam, which is the actual defect class here: the
-// discount reached recorded COGS but never reached pricing, so a value that was
-// configured correctly still produced the wrong price. A unit test on
-// RetailPrice cannot catch that — only a test that goes config → poller →
-// published PricePerHour can. Numbers are a real prod partner shape: list
-// $1.188 invoiced at 0.9x, configured to pass the discount through (-10%).
+// This pins the wiring seam, which is the defect class here: a discount that
+// reaches the recorded cost but never reaches pricing is configured correctly
+// and still produces the wrong price. A unit test on RetailPrice cannot catch
+// that — only a test that goes config → poller → published PricePerHour can.
+// The numbers are illustrative: list $1.45 invoiced at 0.9x, configured to
+// pass the discount through (-10%).
 func TestPoller_PartnerDiscountReachesPublishedCatalogPrice(t *testing.T) {
 	const (
-		list       = 1.188
+		list       = 1.45
 		markup     = -10.0
 		discount   = 10.0
-		wantRetail = 1.07 // 0.9 x list, rounded up to the cent
+		wantRetail = 1.31 // 0.9 x list, rounded up to the cent
 	)
 	registry := provider.NewRegistry()
 	p := newFakeProvider("discounted", []provider.GPUOffering{{

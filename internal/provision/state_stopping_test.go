@@ -3,7 +3,7 @@ package provision
 import "testing"
 
 // TestShouldTransitionToStopping_SkipsErrorRows is the regression test for the
-// 23505 that aborted 187 prod terminates. See shouldTransitionToStopping.
+// 23505 that aborts a terminate. See shouldTransitionToStopping.
 func TestShouldTransitionToStopping_SkipsErrorRows(t *testing.T) {
 	if shouldTransitionToStopping(StateError) {
 		t.Error("an error row must NOT be moved to stopping — it re-enters the v7 partial unique index on frp_remote_port against the live holder of the port it already released, and the 23505 aborts the whole terminate")

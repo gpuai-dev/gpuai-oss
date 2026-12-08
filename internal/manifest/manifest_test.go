@@ -1,12 +1,8 @@
-// Phase 63 Wave 0 (Plan 01) RED tests for the pinned-environment manifest.
-// These pin the contract that Plan 02 implements:
+// Tests for the pinned-environment manifest.
+// These pin the contract:
 //   - (*Manifest).Lookup(gpuModel) (GPUEnv, bool)   — per-GPU env, digest-pinned image
 //   - (*Manifest).DriverFloorForCUDA(gen) (string, bool) — toolkit→driver floor
 //   - LoadEmbedded() (*Manifest, error)             — go:embed manifest.json
-//
-// They compile against the Wave 0 zero-value skeletons and FAIL on assertions
-// (never panic, never compile-error). Plan 02 fills manifest.json + the lookup
-// bodies, turning them green.
 package manifest
 
 import (
@@ -52,7 +48,7 @@ func TestManifest_Lookup(t *testing.T) {
 	if env.ImageRef == "" {
 		t.Errorf("ImageRef is empty; want a digest-pinned certified image ref")
 	}
-	// Supply-chain (T-63-02): the certified image MUST be digest-pinned — a
+	// Supply-chain: the certified image MUST be digest-pinned — a
 	// mutable tag would let an upstream rebuild swap the image out from under us.
 	if !strings.Contains(env.ImageRef, "@sha256:") {
 		t.Errorf("ImageRef = %q; want a digest-pinned ref containing \"@sha256:\"", env.ImageRef)
@@ -107,7 +103,7 @@ func TestDriverFloor(t *testing.T) {
 	}
 }
 
-// TestFrameworkImages pins the D-64-01 framework-family contract on the embedded
+// TestFrameworkImages pins the framework-family contract on the embedded
 // manifest: every shipped framework covers both CUDA base variants with a
 // digest-pinned ref whose repo names the framework+variant, and the lookup path
 // hides PLACEHOLDER (unpublished) refs — an unpublished image must never be
@@ -208,8 +204,8 @@ func TestLoad_FrameworkValidation(t *testing.T) {
 	}
 }
 
-// TestFrameworkIncludes pins the "What's included" version lists (launch-modal
-// polish, 2026-07-15): every published framework family plus "base" carries a
+// TestFrameworkIncludes pins the "What's included" version lists:
+// every published framework family plus "base" carries a
 // list for BOTH CUDA variants, and every item has a non-empty name. Exact
 // versions are deliberately NOT pinned here — they change at every monthly
 // re-pin; the shape is the contract.

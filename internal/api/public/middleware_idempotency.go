@@ -48,7 +48,7 @@ func (rc *publicResponseCapture) Write(b []byte) (int, error) {
 	return rc.ResponseWriter.Write(b)
 }
 
-// PublicIdempotencyMiddleware enforces D-11: Stripe-compatible 24h dedup of
+// PublicIdempotencyMiddleware enforces Stripe-compatible 24h dedup of
 // POST/PATCH/DELETE writes scoped per (api_key_id, idempotency_key).
 //
 // Behavior:
@@ -74,7 +74,7 @@ func PublicIdempotencyMiddleware(deps PublicIdempotencyDeps) func(http.Handler) 
 func publicIdempotencyMiddleware(deps PublicIdempotencyDeps) func(http.Handler) http.Handler {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			// Nil-deps guard (WR-12): without it, a request that DOES carry an
+			// Nil-deps guard: without it, a request that DOES carry an
 			// Idempotency-Key would dereference a nil interface below — a
 			// customer-triggerable panic in any wiring that leaves Idempotency
 			// unset. With nil deps the layer is a true no-op.
@@ -162,7 +162,7 @@ func publicIdempotencyMiddleware(deps PublicIdempotencyDeps) func(http.Handler) 
 			capture := &publicResponseCapture{ResponseWriter: w}
 			next.ServeHTTP(capture, r)
 
-			// Persist Operation-Id (D-08) and any other domain-specific
+			// Persist Operation-Id and any other domain-specific
 			// headers we want to round-trip on replay. Only Operation-Id is
 			// captured currently — bloating the JSON with every header would
 			// cost storage for no clear benefit.

@@ -5,8 +5,8 @@
 // point. The distinction between "bind NULL" and "bind the empty string" is
 // invisible in a round-trip test against a stub and fatal against Postgres: an
 // empty string bound to a uuid parameter raises SQLSTATE 22P02, which is
-// precisely how every dashboard-consented auto-launch rule used to die (review
-// A CR-02). The behavioural half — that a keyless row round-trips and stays
+// precisely how every dashboard-consented auto-launch rule used to die.
+// The behavioural half — that a keyless row round-trips and stays
 // invisible to the issuer-scoped read — lives in operations_test.go behind
 // DATABASE_TEST_URL.
 package db
@@ -34,8 +34,8 @@ func TestAPIKeyIDArgBindsNullForAKeylessOperation(t *testing.T) {
 	}
 }
 
-// TestOperationIDArgIsUnchangedByTheKeylessWork guards the sibling binder that
-// plan 86-20 added: two optional uuid parameters on the same INSERT is exactly
+// TestOperationIDArgIsUnchangedByTheKeylessWork guards the sibling binder:
+// two optional uuid parameters on the same INSERT is exactly
 // the shape in which one gets accidentally rewired to the other.
 func TestOperationIDArgIsUnchangedByTheKeylessWork(t *testing.T) {
 	if got := operationIDArg(&Operation{}); got != nil {

@@ -18,8 +18,8 @@ import (
 // tunnelMgr=nil. tunnelMgr is deliberately nil: the FRP-port tx needs a real
 // *pgxpool.Pool and a concrete *tunnel.Manager, so the port-specific blast
 // radius is proven by the DATABASE_TEST_URL-gated dbtest, not here. These tests
-// isolate BLOCK-02 (persist-failure terminate) and BLOCK-07 (synchronous billing
-// session) on the generic provision path.
+// isolate the persist-failure terminate and the synchronous billing session on
+// the generic provision path.
 func newProvisionUnitEngine(stub *stubProvider, fake *fakeEngineDB) *Engine {
 	reg := provider.NewRegistry()
 	reg.Register(stub)
@@ -85,7 +85,7 @@ func fakeWithOneKey() *fakeEngineDB {
 	}
 }
 
-// TestProvision_PersistFailure_TerminatesUpstream proves BLOCK-02: when
+// TestProvision_PersistFailure_TerminatesUpstream proves when
 // provider.Provision succeeds but CreateInstance fails, the engine terminates
 // the just-created upstream (with the EXACT upstream id + native region) before
 // returning the unchanged persist error — no paid orphan.
@@ -110,7 +110,7 @@ func TestProvision_PersistFailure_TerminatesUpstream(t *testing.T) {
 	}
 
 	// The upstream was terminated exactly once, with the precise id + region we
-	// provisioned through (T-32-WRONG-TERM: never a guessed/cross-tenant id).
+	// provisioned through (never a guessed/cross-tenant id).
 	if len(stub.terminateCalls) != 1 {
 		t.Fatalf("expected exactly 1 Terminate call after persist failure, got %d: %+v",
 			len(stub.terminateCalls), stub.terminateCalls)

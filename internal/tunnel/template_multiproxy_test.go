@@ -1,9 +1,7 @@
-// Multi-proxy bootstrap tests (Plan 31-01 scaffold, un-gated by Plan 31-04).
-// Originally gated behind the template_wave_pending build tag until BootstrapData
-// gained the app-proxy fields (Plan 04) and the bootstrap template grew a second
-// [[proxies]] block. Plan 04 removed the build tag.
+// Multi-proxy bootstrap tests: BootstrapData carries the app-proxy fields
+// and the bootstrap template renders a second [[proxies]] block.
 //
-// References (Wave 1 production symbols this file pins):
+// References (production symbols this file pins):
 //   - tunnel.BootstrapData.AppPort           int
 //   - tunnel.BootstrapData.AppSubdomain      string
 //   - tunnel.BootstrapData.AppBasicAuthUser  string
@@ -82,7 +80,7 @@ func TestRenderBootstrapSSHOnly(t *testing.T) {
 	}
 }
 
-// TestRenderBootstrapReadyRecheck asserts the MD-03 late-readiness re-poll block
+// TestRenderBootstrapReadyRecheck asserts the late-readiness re-poll block
 // renders for an app-bearing bootstrap (so a slow-booting app eventually flips
 // booting->running via a re-POSTed app_ready=true callback) and is ABSENT for a
 // raw SSH-only instance. The RAWREADY tunnel verify + re-probe blocks, by
@@ -143,9 +141,9 @@ func TestValidateRejectsEnvInjection(t *testing.T) {
 }
 
 // TestValidateRequiresBasicAuth asserts an app-bearing bootstrap with an empty
-// basic-auth user or password is REJECTED at render time (MD-04). frp treats an
+// basic-auth user or password is REJECTED at render time. frp treats an
 // empty httpPassword as "no auth required", so the guard must forbid it rather
-// than trust the caller to populate it (D6: a template app is never exposed
+// than trust the caller to populate it (a template app is never exposed
 // unauthenticated).
 func TestValidateRequiresBasicAuth(t *testing.T) {
 	mk := func(user, pass string) BootstrapData {

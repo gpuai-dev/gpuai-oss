@@ -9,38 +9,37 @@ func TestParseOurInstanceID(t *testing.T) {
 	}{
 		// Canonical "gpu-<8hex>" — the real format provision.generateInstanceID
 		// mints and every adapter sets as the upstream Name. Returns the FULL
-		// id (with prefix) so it matches instance.InstanceID. These are the real
-		// IDs from the 2026-06-19 zombie incident.
-		{"gpu-207db644", "gpu-207db644"},
-		{"gpu-28318f2b", "gpu-28318f2b"},
-		{"gpu-aab975c5", "gpu-aab975c5"},
+		// id (with prefix) so it matches instance.InstanceID.
+		{"gpu-0a1b2c3d", "gpu-0a1b2c3d"},
+		{"gpu-4e5f6a7b", "gpu-4e5f6a7b"},
+		{"gpu-8c9d0e1f", "gpu-8c9d0e1f"},
 
 		// All-hex suffix incl. a-f and digits, boundary values.
 		{"gpu-deadbeef", "gpu-deadbeef"},
 		{"gpu-00000000", "gpu-00000000"},
 
 		// Uppercase normalizes to lowercase (a provider may upcase the Name).
-		{"GPU-207DB644", "gpu-207db644"},
+		{"GPU-0A1B2C3D", "gpu-0a1b2c3d"},
 
 		// Surrounding whitespace tolerated.
-		{"  gpu-207db644 \n", "gpu-207db644"},
+		{"  gpu-0a1b2c3d \n", "gpu-0a1b2c3d"},
 
 		// Foreign / non-matching names — these MUST return "" so the reconciler
 		// (in enforce mode) never terminates an instance launched outside
-		// gpu-ai under a shared upstream API key (WR-04, tenant isolation).
+		// gpu-ai under a shared upstream API key (tenant isolation).
 		{"", ""},
 		{"my-experiment", ""},
 		{"team-pod-001", ""},
 		{"gpu-1234567", ""},          // 7 hex — too short
 		{"gpu-123456789", ""},        // 9 hex — too long
 		{"gpu-deadbeeg", ""},         // 'g' is not hex
-		{"207db644", ""},             // missing "gpu-" prefix
-		{"gpu-207db644-extra", ""},   // trailing junk
-		{"job-gpu-207db644", ""},     // embedded, not a clean prefix
-		{"gpu-207db644 gpu-aab", ""}, // two tokens / wrong length
+		{"0a1b2c3d", ""},             // missing "gpu-" prefix
+		{"gpu-0a1b2c3d-extra", ""},   // trailing junk
+		{"job-gpu-0a1b2c3d", ""},     // embedded, not a clean prefix
+		{"gpu-0a1b2c3d gpu-aab", ""}, // two tokens / wrong length
 
 		// The old UUID forms are now REJECTED — we never minted UUIDs, and
-		// accepting them let a foreign UUID-named VM parse as ours (WR-04).
+		// accepting them let a foreign UUID-named VM parse as ours.
 		{"0529c75e-1234-5678-9abc-def012345678", ""},
 		{"gpu-0529c75e-1234-5678-9abc-def012345678", ""},
 	}

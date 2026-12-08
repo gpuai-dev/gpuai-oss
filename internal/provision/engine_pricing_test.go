@@ -30,7 +30,7 @@ func TestProvision_RetailPrice_PerProviderMarkup(t *testing.T) {
 	}
 
 	// The stub QUOTES 1.50 wholesale but its accept reports CostPerHour 1.0, so
-	// since GPU-78 the basis is the 1.0 we actually paid: at the stub's 20%
+	// the basis is the 1.0 we actually paid: at the stub's 20%
 	// override that is 1.20 retail (NOT the global 6% -> 1.06, NOT the 1.0 raw
 	// cost, and NOT the 1.80 the stale quote would have billed). So this also
 	// pins the min(quoted, actual) discipline all the way to the persisted row

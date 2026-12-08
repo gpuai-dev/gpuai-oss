@@ -7,8 +7,8 @@ import (
 	"errors"
 )
 
-// KeyPrefixLive is the live-environment API key prefix. (Q-2 lock from
-// 18-RESEARCH.md.) Reserved KeyPrefixTest will be honored once a sandbox
+// KeyPrefixLive is the live-environment API key prefix. The
+// reserved KeyPrefixTest will be honored once a sandbox
 // environment ships in v2; for now any "gpuai_test_" key is rejected as
 // invalid_api_key by the parser.
 const (

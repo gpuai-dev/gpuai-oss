@@ -51,7 +51,7 @@ export interface ReadonlyAnnotations {
   openWorldHint: true;
 }
 
-/** The shape plan 05's registry consumes. */
+/** The shape the tool registry consumes. */
 export interface ReadonlyToolDefinition {
   name: string;
   title: string;

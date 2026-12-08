@@ -4,7 +4,7 @@ import "testing"
 
 // TestExternalState_AllocatingSplit locks the customer-facing split introduced
 // for slow-boot capacity: creating/provisioning collapse to "allocating" (still
-// acquiring the node from the provider — baremetal can take ~13 min), while
+// acquiring the node from the provider — baremetal can take many minutes), while
 // booting maps to "starting" (the node exists and is coming up).
 func TestExternalState_AllocatingSplit(t *testing.T) {
 	cases := map[string]string{

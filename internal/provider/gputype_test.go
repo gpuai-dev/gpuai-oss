@@ -41,7 +41,7 @@ func TestCanonicalizeGPUType(t *testing.T) {
 	}{
 		{"exact", "h100_sxm", GPUTypeH100SXM, true},
 		{"uppercase", "H100_SXM", GPUTypeH100SXM, true},
-		// The spelling phase 86's own docs shipped. Refusing it would make the
+		// The spelling the docs shipped. Refusing it would make the
 		// documentation wrong rather than the input.
 		{"hyphenated", "rtx-a4500", GPUTypeRTXA4500, true},
 		{"spaced", "RTX A4500", GPUTypeRTXA4500, true},

@@ -36,9 +36,9 @@ func TestProvisioningBudget(t *testing.T) {
 // sizing contract that used to live only in a comment: the durable flat
 // backstop must exceed every registered provider's per-instance provisioning
 // budget (2× its create→ready estimate), or the backstop preempts legitimately
-// slow boots the watchdog would have allowed. This is exactly what happened
-// live once: a 20-min estimate yields a 40-min budget, and the
-// then-30-min backstop reaped a healthy T4 launch at minute 32.
+// slow boots the watchdog would have allowed: a 20-min estimate yields a
+// 40-min budget, and a 30-min backstop would reap a healthy launch at
+// minute 32.
 func TestReapBackstopExceedsEveryProviderBudget(t *testing.T) {
 	e := &Engine{provisionTimeout: 10 * time.Minute}
 	for _, name := range []string{"generic", "vultr"} {

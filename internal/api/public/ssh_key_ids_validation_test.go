@@ -5,9 +5,9 @@ import (
 	"testing"
 )
 
-// 2026-09-27: one org's 32 creates failed with a raw SQL error from the key
-// lookup because ssh_key_ids carried "KEYID=..." strings. Malformed ids are
-// now a clear 400 before anything reaches the database.
+// ssh_key_ids carrying "KEYID=..." strings would otherwise fail with a raw
+// SQL error from the key lookup. Malformed ids are
+// a clear 400 before anything reaches the database.
 func TestCreateInstanceValidate_SSHKeyIDs(t *testing.T) {
 	base := func(ids ...string) *CreateInstanceRequest {
 		return &CreateInstanceRequest{GPUType: "rtx_4090", GPUCount: 1, Tier: "on_demand", SSHKeyIDs: ids}

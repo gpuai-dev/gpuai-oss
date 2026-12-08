@@ -11,7 +11,7 @@ import (
 )
 
 // TestHandleListPricing_DiskConfigurableSeparatesRows is the silent-collapse
-// guard (Pitfall 1) for the new attribute, and the reason disk_configurable
+// guard for the new attribute, and the reason disk_configurable
 // joins offerKey rather than riding on the aggregate.
 //
 // The container providers SPLIT on this capability — some honor a requested

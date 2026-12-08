@@ -7,11 +7,11 @@ import (
 	"github.com/gpuai-dev/gpuai-oss/internal/db"
 )
 
-// GPU-77 status surface.
+// Unreachable status surface.
 //
-// A confirmed-dead tunnel used to read "running" on every customer-facing
-// surface: the provider still reported the node up, so the dashboard was green
-// while the customer's SSH was gone and the meter kept accruing. The DB's
+// A confirmed-dead tunnel would otherwise read "running" on every
+// customer-facing surface: the provider still reports the node up, so the
+// dashboard stays green while SSH is gone. The DB's
 // lifecycle status column deliberately STAYS "running" (every optimistic
 // running->error flip, ListActiveInstances, and the probe's own skip depend on
 // it), so the degraded state is applied at SERIALIZATION time, from the

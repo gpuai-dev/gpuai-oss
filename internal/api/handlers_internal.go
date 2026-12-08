@@ -37,8 +37,8 @@ func (s *Server) readyCallbackBackend() readyCallbackStore {
 	return s.db
 }
 
-// readyCallbackBody is the JSON the pod bootstrap POSTs to the ready callback
-// (Plan 04). Fields are string-valued ("true"/"false") because cloud-init emits
+// readyCallbackBody is the JSON the pod bootstrap POSTs to the ready callback.
+// Fields are string-valued ("true"/"false") because cloud-init emits
 // them from shell. An empty/malformed body decodes to zero-values: the
 // app_ready gate treats "" as "not ready" (conservative for templates), while
 // the tunnel_up gate treats "" as "up" (only an explicit "false" defers —
@@ -48,7 +48,7 @@ type readyCallbackBody struct {
 	TunnelUp string `json:"tunnel_up"`
 	AppReady string `json:"app_ready"`
 
-	// Phase 63 env report (D-63-07). The certified-image bootstrap posts its
+	// Env report. The certified-image bootstrap posts its
 	// observed environment alongside the readiness signals. All string-valued
 	// (cloud-init emits them from shell). Absent on legacy/raw bootstraps.
 	DriverVersion        string `json:"driver_version"`
@@ -109,7 +109,7 @@ func sanitizeCheckDetail(v string) string {
 	}, v))
 }
 
-// readyReportRecorder is the optional Phase 63 seam a ready store may implement
+// readyReportRecorder is the optional seam a ready store may implement
 // to persist the bootstrap env report (driver/cuda/digest/docker_up). It is
 // deliberately separate from readyCallbackStore: the report is telemetry that
 // must never gate or fail the callback, so handleInstanceReady only records it
@@ -174,7 +174,7 @@ func (s *Server) telemetryBackend() telemetryStore {
 }
 
 // telemetrySampleBody is the JSON the in-pod sampler POSTs to the telemetry
-// callback (Plan 49-01). The single string field carries one nvidia-smi
+// callback. The single string field carries one nvidia-smi
 // `--format=csv,noheader,nounits` line (e.g. "98, 1024, 81920, 250"), mirroring
 // readyCallbackBody's string-valued, shell-emitted shape. An empty/malformed
 // body decodes to Sample == "", which ParseTelemetrySample turns into an
@@ -192,14 +192,14 @@ func newTelemetryHandlerForTest(store telemetryStore) *Server {
 
 // handleInstanceTelemetry handles POST /internal/instances/{id}/telemetry.
 // Called on a recurring 1-5 min cadence by the in-pod nvidia-smi sampler baked
-// into the FRP bootstrap (TELEM-01). Stores one append-only sample row for the
+// into the FRP bootstrap. Stores one append-only sample row for the
 // instance and returns 204.
 //
 // The per-instance token is already verified by InstanceTokenAuth middleware,
 // so a foreign/unknown token is rejected before this handler runs — one
-// instance cannot write another's telemetry (T-49-01). Storage only: NO
-// auto-termination or mutating action is wired off telemetry (RESEARCH Pitfall
-// 6 — the cross-env reaper; any kill is the env-asserted RECON-03 path).
+// instance cannot write another's telemetry. Storage only: NO
+// auto-termination or mutating action is wired off telemetry (a cross-env
+// reaper hazard; any kill goes through the env-asserted reconcile path).
 func (s *Server) handleInstanceTelemetry(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	store := s.telemetryBackend()
@@ -240,13 +240,13 @@ func (s *Server) handleInstanceTelemetry(w http.ResponseWriter, r *http.Request)
 // This callback is the SOLE authority for the running flip (the engine poll
 // loop only advances to booting), gated on two signals:
 //
-//   - RAWREADY (all instances): tunnel_up=="false" defers — "running" is the
+//   - Tunnel readiness (all instances): tunnel_up=="false" defers — "running" is the
 //     customer's cue to SSH in, so it must not precede the FRP tunnel being
 //     registered. The bootstrap derives tunnel_up by probing its own public
 //     SSH port on the gateway and keeps re-POSTing in the background until it
 //     opens. An absent tunnel_up (legacy bootstrap, malformed body) does NOT
 //     defer.
-//   - TMPL-10 (service templates, inst.TemplateID != nil): app_ready must be
+//   - Service templates (inst.TemplateID != nil): app_ready must be
 //     "true" — flipping before the app listens 502s the deploy URL. A
 //     false/unknown app_ready returns 200 WITHOUT transitioning so a later
 //     callback flips it.
@@ -272,7 +272,7 @@ func (s *Server) handleInstanceReady(w http.ResponseWriter, r *http.Request) {
 	var body readyCallbackBody
 	_ = json.NewDecoder(r.Body).Decode(&body)
 
-	// 1c. Env report (D-63-07). Persist the bootstrap's observed environment
+	// 1c. Env report. Persist the bootstrap's observed environment
 	// (driver/cuda/certified-image digest/docker_up) as telemetry. This is
 	// recorded BEFORE the readiness gates so it lands even on a deferred
 	// (tunnel_up=false / app not ready) callback, and it NEVER fails the
@@ -372,7 +372,7 @@ func (s *Server) handleInstanceReady(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// 2a. Tunnel-readiness gate (RAWREADY) — applies to raw AND template
+	// 2a. Tunnel-readiness gate — applies to raw AND template
 	// instances. An explicit tunnel_up=="false" means the bootstrap probed
 	// this instance's public SSH port on the FRP gateway and it was not open
 	// yet (frpc not registered). Defer with an idempotent 200: the bootstrap
@@ -391,7 +391,7 @@ func (s *Server) handleInstanceReady(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// 2b. App-readiness gate (TMPL-10). For a service template the SSH-IP
+	// 2b. App-readiness gate. For a service template the SSH-IP
 	// signal is app-agnostic — flipping to running before the app is listening
 	// 502s the deploy URL. Defer the transition until the bootstrap reports
 	// app_ready=="true". A false/unknown app_ready on a template is an
@@ -483,7 +483,7 @@ func (s *Server) handleInstanceReady(w http.ResponseWriter, r *http.Request) {
 }
 
 // handleInstanceHealth handles POST /internal/instances/{id}/health.
-// Called by instance health pings. Logs the health ping for Phase 6 monitoring.
+// Called by instance health pings. Logs the health ping for monitoring.
 func (s *Server) handleInstanceHealth(w http.ResponseWriter, r *http.Request) {
 	// 1. Extract instance ID from path.
 	instanceID := r.PathValue("id")
@@ -509,7 +509,7 @@ func (s *Server) handleInstanceHealth(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// 3. Log the health ping (full last_seen update deferred to Phase 6).
+	// 3. Log the health ping (a full last_seen update is not implemented yet).
 	slog.Debug("health ping received",
 		slog.String("instance_id", instanceID),
 	)

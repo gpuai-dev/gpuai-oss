@@ -10,12 +10,12 @@ import "context"
 //
 // WHY IT IS SEPARATE FROM ListProvisioned: ListProvisioned MUST keep its
 // instanceid.IsOurs ownership filter, because it feeds the reconciler's
-// DESTRUCTIVE orphan pass — dropping that filter is how demo and prod reaped
-// each other on 2026-06-20 (WR-04). But that same filter makes smoke orphans
+// DESTRUCTIVE orphan pass — without that filter two environments sharing an
+// account reap each other. But that same filter makes smoke orphans
 // invisible: a live-test box is named "smoke-gpu-<epoch>-<rand>", deliberately
 // outside the ownership grammar, so the sweep built to catch leaks structurally
-// cannot see one. On 2026-09-06 a leaked vultr smoke instance billed for 44h
-// (~$41) while every sweep enumerated zero rows and reported green.
+// cannot see one: a leaked smoke instance keeps billing while every sweep
+// enumerates zero rows and reports green.
 //
 // CONTRACT: ListAllProvisioned is READ-ONLY and returns EVERY instance on the
 // account, including manual VMs and other environments' boxes. A caller must

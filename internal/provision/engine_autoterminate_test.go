@@ -35,7 +35,7 @@ func dueInstance(id string, hours int) db.Instance {
 	}
 }
 
-// TestSweepAutoTerminate_TerminatesDueInstance is the GPU-60 core guard: an
+// TestSweepAutoTerminate_TerminatesDueInstance is the core auto-terminate guard: an
 // instance past its per-instance runtime bound is claimed, explained, audited
 // and terminated through Engine.Terminate — the SAME path a user DELETE takes,
 // which is what makes the billing closeout and the terminated event fire.

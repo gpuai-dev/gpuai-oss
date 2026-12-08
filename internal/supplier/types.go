@@ -11,7 +11,7 @@ const (
 )
 
 // Supplier represents a GPU provider that implements the GPU.ai Supplier Integration API.
-// Per D-06: minimal profile with name, base URL, OAuth credentials, status, and regions.
+// Per minimal profile with name, base URL, OAuth credentials, status, and regions.
 type Supplier struct {
 	SupplierID       string         `json:"supplier_id"`
 	Slug             string         `json:"slug"`

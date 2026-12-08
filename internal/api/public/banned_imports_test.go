@@ -13,8 +13,8 @@ import (
 // TestNoInternalAPIImports walks every .go file under internal/api/public/
 // (including subdirectories) and asserts that none of them import the
 // dashboard package github.com/gpuai-dev/gpuai-oss/internal/api. The boundary
-// protects against Pitfall 1 in 18-RESEARCH.md: leaking Clerk-session-
-// shaped types into the public-API surface.
+// protects against leaking Clerk-session-shaped types into the public-API
+// surface.
 //
 // The test is package `public_test` (external) so it itself cannot
 // accidentally pull internal/api into the public package's import graph.

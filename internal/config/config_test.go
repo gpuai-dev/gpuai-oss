@@ -5,7 +5,7 @@ import (
 	"testing"
 )
 
-// TestParseBoolEnv locks the Plan 25-03 feature-flag helper. Default applies
+// TestParseBoolEnv locks the feature-flag helper. Default applies
 // when unset; valid bool strings parse; invalid strings log + fall back to
 // default so a typo'd feature flag never crashes the binary.
 func TestParseBoolEnv(t *testing.T) {
@@ -121,7 +121,7 @@ func TestLoad_PlacementMemoryKillSwitch(t *testing.T) {
 	}
 }
 
-// TestReconcilerEnforceDefault locks the Plan 32-05 reconciler config (D-03):
+// TestReconcilerEnforceDefault locks the reconciler config:
 // RECONCILER_ENFORCE unset -> ReconcilerEnforce=false (dry-run, the safe
 // default — the reconciler logs intended ORPHAN/GHOST/STUCK actions without
 // terminating anything), RECONCILER_ENFORCE=true -> ReconcilerEnforce=true.
@@ -129,7 +129,7 @@ func TestLoad_PlacementMemoryKillSwitch(t *testing.T) {
 // defaults (5m / 4h) apply when they are unset.
 //
 // Always-required vars are set to dummy non-"change-me" values so Load()
-// succeeds; GPUCTL_ENV is left unset so the Plan 32-04 fail-closed auth guard
+// succeeds; GPUCTL_ENV is left unset so the fail-closed auth guard
 // (which requires CLERK_SECRET_KEY for non-dev envs) does not trip.
 func TestReconcilerEnforceDefault(t *testing.T) {
 	cases := []struct {
@@ -259,8 +259,8 @@ func TestMarkupPctFor_NilSafe(t *testing.T) {
 }
 
 // TestLoad_MinRetailMarkup verifies PRICING_MIN_RETAIL_MARKUP_PCT: the 0
-// default when unset (sitewide passthrough — an undeclared 5.0 default is what
-// silently billed +5% on prod until 2026-08-12), an explicit override, and the
+// default when unset (sitewide passthrough — a non-zero default would add an
+// uplift the operator never configured), an explicit override, and the
 // nil-safe accessor. 0 is not "no floor": retail still clamps at bare cost
 // rounded up to the cent.
 func TestLoad_MinRetailMarkup(t *testing.T) {

@@ -246,7 +246,7 @@ func TestLaunch_DiskCapabilityGate(t *testing.T) {
 }
 
 // TestLaunch_DiskExceedsPinnedOffering covers the synchronous 422 for the marketplace
-// accepted-but-clamped defect (2026-08-11 prod battery): a launch PINNED to an
+// accepted-but-clamped defect: a launch PINNED to an
 // offering whose reported storage_gb cannot fit the explicit disk_gb must be
 // refused up front — not accepted, billed at the requested size, and silently
 // clamped by the upstream host. The engine re-derives the same cap and is the

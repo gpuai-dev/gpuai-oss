@@ -253,7 +253,7 @@ func TestProvision_Success(t *testing.T) {
 		t.Errorf("expected CostPerHour=3.50, got %f", result.CostPerHour)
 	}
 
-	// Verify request body contains startup_script (D-10).
+	// Verify request body contains startup_script.
 	if receivedMethod != http.MethodPost {
 		t.Errorf("expected POST method, got %s", receivedMethod)
 	}
@@ -319,14 +319,14 @@ func TestProvision_FullPoolMapsToErrNoCapacity(t *testing.T) {
 	if !errors.Is(err, provider.ErrNoCapacity) {
 		t.Fatalf("Provision on full pool: want ErrNoCapacity, got %v", err)
 	}
-	// GPU-61: the community supplier slug must never appear in the returned
+	// The community supplier slug must never appear in the returned
 	// error — it flows into Operation.Error.Detail and reaches the customer.
 	if strings.Contains(err.Error(), "acme-gpu") {
 		t.Errorf("capacity error leaks supplier slug: %q", err.Error())
 	}
 }
 
-// GPU-61: a non-capacity supplier failure must not leak the supplier slug (or
+// A non-capacity supplier failure must not leak the supplier slug (or
 // any brand the supplier's own API returns) into the customer-facing error.
 func TestProvision_NonCapacityErrorDoesNotLeakSupplier(t *testing.T) {
 	s1 := newTestServer(func(w http.ResponseWriter, r *http.Request) {
@@ -490,9 +490,8 @@ func TestTerminate_Success(t *testing.T) {
 
 // TestPinnedImage asserts the server-controlled, digest-pinned manifest image
 // (ProvisionRequest.PinnedImageRef) is sent as the launch image and wins over
-// any customer-supplied DockerImage (Phase 63, V5 / T-63-02 supply-chain
-// tamper). Wave 0 RED: the adapter currently forwards req.DockerImage and
-// ignores PinnedImageRef.
+// any customer-supplied DockerImage (guards against supply-chain
+// tamper).
 func TestProvision_EmptyImageSendsDefault(t *testing.T) {
 	var receivedBody string
 	s1 := newTestServer(func(w http.ResponseWriter, r *http.Request) {

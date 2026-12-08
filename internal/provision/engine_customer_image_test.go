@@ -1,10 +1,10 @@
 package provision
 
-// Placement regression tests for customer images (Phases 1+3). THE bug these
+// Placement regression tests for customer images. THE bug these
 // pin: the template-deploy image gate (requireCustomImage &&
 // !SupportsCustomImage) silently dropped every VM provider from
 // customer-image placement, so a pinned VM offering always failed "no longer
-// available" — caught live in the Phase-3 demo E2E, not by review or tests.
+// available".
 
 import (
 	"context"
@@ -25,7 +25,7 @@ func customerImageReq() ProvisionRequest {
 }
 
 // A customer image must be placeable on a VM-class certified-capable provider
-// when no container-native capacity exists (Phase 3's whole point).
+// when no container-native capacity exists.
 func TestSelectProviderCandidates_CustomerImageVMOnly(t *testing.T) {
 	hyper := &stubProvider{
 		name:      "vmco",
@@ -100,7 +100,7 @@ func TestSelectProviderCandidates_LockedClassHardCut(t *testing.T) {
 	}
 }
 
-// The ENTRYPOINT steer (2026-09-02 live finding): an image whose CONFIG
+// The ENTRYPOINT steer: an image whose CONFIG
 // defines an ENTRYPOINT must not place on a provider whose bootstrap rides
 // that entrypoint (podco) while entrypoint-safe container capacity exists.
 func TestSelectProviderCandidates_EntrypointSteersOffEntrypointArgProvider(t *testing.T) {
@@ -206,7 +206,7 @@ func TestSelectProviderCandidates_EntrypointSteerScopedToCustomerImage(t *testin
 	}
 }
 
-// Review-790 regression: the steer counts per OFFERING (post pin-filter), so
+// Regression: the steer counts per OFFERING (post pin-filter), so
 // a pin on entrypoint-SAFE capacity that drains reports the honest
 // offering-drained error — never the entrypoint one (which would tell the
 // customer to rebuild an image that is fine on the capacity they picked).

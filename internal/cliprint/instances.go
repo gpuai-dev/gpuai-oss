@@ -55,8 +55,8 @@ func Instances(format string, w io.Writer, items []apiclient.Instance) error {
 	}
 }
 
-// autoTerminateCell renders one instance's runtime limit for the list table
-// : the resolved deadline once the server has one, the requested hours
+// autoTerminateCell renders one instance's runtime limit for the list table:
+// the resolved deadline once the server has one, the requested hours
 // while the instance is still provisioning, and "-" for an instance with no
 // limit (which only appears when some OTHER row in the same listing has one).
 func autoTerminateCell(it apiclient.Instance) string {

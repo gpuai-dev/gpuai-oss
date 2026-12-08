@@ -10,7 +10,7 @@ import (
 )
 
 // The 22P02 mapping is what turns a malformed uuid path id into a 404 instead
-// of a 500 (GPU-65). These tests pin the predicate's boundaries: ErrNoRows and
+// of a 500. These tests pin the predicate's boundaries: ErrNoRows and
 // invalid_text_representation are "no such row"; every other error — including
 // other PgError codes — must keep propagating so real failures still 500.
 func TestIsNoRowsOrInvalidID(t *testing.T) {

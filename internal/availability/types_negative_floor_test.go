@@ -34,11 +34,11 @@ func TestRetailPrice_NegativeFloor(t *testing.T) {
 		},
 		{
 			// Sub-cent rounding under a loss floor still rounds the FLOOR up:
-			// 1.188 × 0.9 (true cost) × 0.9 (10% loss) = 0.96228 → markup branch
-			// rounds to 0.96, floor ceils to 0.97 — the realized loss can be
+			// 1.305 (true cost) × 0.9 (10% loss) = 1.1745 → plain rounding
+			// gives 1.17, the floor ceils to 1.18 — the realized loss can be
 			// slightly SMALLER than sanctioned, never larger.
 			name:      "floor rounds up so the loss never exceeds the sanction",
-			costBasis: 1.0692, markupPct: -50, minMarkupPct: -10, want: 0.97,
+			costBasis: 1.305, markupPct: -50, minMarkupPct: -10, want: 1.18,
 		},
 		{
 			// Default floor 0 preserves the pre-v101 clamp exactly: negative

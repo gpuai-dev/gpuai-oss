@@ -1,6 +1,6 @@
 package db
 
-// registry_credentials (schema v90, custom images Phase 2): per-org private
+// registry_credentials (schema v90): per-org private
 // registry logins, referenced by id from POST /v1/instances. password_enc is
 // SEALED (AES-256-GCM, internal/registrycred) before it reaches this layer —
 // this file stores and returns opaque bytes and never sees a plaintext
@@ -80,7 +80,7 @@ func (p *Pool) GetRegistryCredentialSealed(ctx context.Context, orgID, credentia
 	).Scan(&c.CredentialID, &c.OrgID, &c.Name, &c.Registry, &c.Username, &c.CreatedAt, &enc)
 	// isNoRowsOrInvalidID: a malformed (non-UUID) customer-supplied id is the
 	// SAME customer error as an unknown one — 22P02 must not surface as a 500
-	// (the GPU-65 invariant, internal/db/notfound.go).
+	// (see internal/db/notfound.go).
 	if isNoRowsOrInvalidID(err) {
 		return nil, nil, ErrRegistryCredentialNotFound
 	}

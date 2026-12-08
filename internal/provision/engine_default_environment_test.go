@@ -11,11 +11,11 @@ import (
 
 // Launches that name no environment used to take each adapter's hardcoded
 // image: CUDA 12.4 PyTorch on the container providers (no Blackwell kernels)
-// and a bare OS on the VM providers. Measured on the live API on 2026-09-20 and
-// again on 2026-10-06: every default-path RTX 5090/5080 launch failed with
-// "no kernel image is available", and every default-path VM launch delivered
-// no framework, all billed as ready. These tests pin the default environment
-// and the cases where it must NOT apply. Fake providers only; no cloud calls.
+// and a bare OS on the VM providers. A default-path RTX 5090/5080 launch then
+// fails with "no kernel image is available", and a default-path VM launch
+// delivers no framework while still reporting ready. These tests pin the
+// default environment and the cases where it must NOT apply. Fake providers
+// only; no cloud calls.
 
 var (
 	testPytorch128 = "ghcr.io/gpuai-dev/pytorch-cuda128:t@sha256:" + strings.Repeat("c", 64)

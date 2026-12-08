@@ -19,7 +19,7 @@ import (
 	"github.com/gpuai-dev/gpuai-oss/internal/provider"
 )
 
-// plansFixture mirrors the live GET /v2/plans?type=vcg shape (2026-08-11):
+// plansFixture mirrors the GET /v2/plans?type=vcg shape:
 // one fractional A16 slice (skipped), a whole-GPU 2×A16 plan in two regions,
 // a 1×L40S plan with no deployable region (skipped), and a not-on-demand
 // plan (skipped).
@@ -152,8 +152,7 @@ func TestListAvailable_InstanceCapSuppressesAll(t *testing.T) {
 		"/instances": func(w http.ResponseWriter, r *http.Request) {
 			w.Header().Set("Content-Type", "application/json")
 			// Track the constant, not a literal: a cap raise must not silently
-			// turn this into a no-op that asserts nothing (it did, when the
-			// account limit went 10 -> 15 on 2026-08-26).
+			// turn this into a no-op that asserts nothing.
 			_, _ = w.Write([]byte(instancesFixture(defaultMaxInstances, "vps-plan-not-in-vcg-catalog")))
 		},
 	})
@@ -202,7 +201,7 @@ func TestListAvailable_MonthlyCapSuppressesUnaffordablePlans(t *testing.T) {
 	}
 }
 
-// TestListAvailable_ZeroLimitsDisableGuards: 0/0 is the incident kill knob —
+// TestListAvailable_ZeroLimitsDisableGuards: 0/0 is the operator kill knob —
 // it must not only ignore the caps but skip the /instances read entirely, so
 // a flaky instances endpoint can't red a poll the operator un-guarded.
 func TestListAvailable_ZeroLimitsDisableGuards(t *testing.T) {
@@ -370,9 +369,9 @@ func TestErrorStringsOmitUpstreamBody(t *testing.T) {
 }
 
 // TestProvision_EntitlementGatesMapToQuotaExceeded locks the account-gate
-// mapping: the three Vultr account-side refusals hit live on 2026-08-14
+// mapping: the three Vultr account-side refusals
 // (minimum deposit, monthly fee limit, API-key IP ACL) must surface as
-// provider.ErrQuotaExceeded — ops get a Sentry ping and the customer is
+// provider.ErrQuotaExceeded — ops get an alert and the customer is
 // steered away instead of invited to retry — and the upstream body must stay
 // out of the error string (it reaches customer-visible operation detail).
 func TestProvision_EntitlementGatesMapToQuotaExceeded(t *testing.T) {
@@ -457,9 +456,8 @@ func TestTerminate_RetriesWhileLocked(t *testing.T) {
 }
 
 // TestTerminate_RetriesOn409Conflict pins the OTHER shape of the same refusal.
-// The body is verbatim what Vultr returned on 2026-09-06, when a 409 exhausted
-// the old ~7s attempt ladder and stranded a smoke instance that then billed for
-// 44h / ~$41.
+// The body is what Vultr returns with a 409; a short attempt ladder exhausted
+// by it would strand an instance that keeps billing.
 func TestTerminate_RetriesOn409Conflict(t *testing.T) {
 	shrinkLockedRetry(t)
 	deletes := 0
@@ -588,9 +586,9 @@ func TestGetStatus(t *testing.T) {
 	}
 }
 
-// TestGetStatus_InstallingIsCreating is the regression for the 2026-09-10
-// lifecycle red: Vultr flips status to "active" and power_status to "stopped"
-// while the install runs, and the old mapStatus read that pair as "stopping".
+// TestGetStatus_InstallingIsCreating pins the mid-install mapping:
+// Vultr flips status to "active" and power_status to "stopped"
+// while the install runs, and that pair must not read as "stopping".
 func TestGetStatus_InstallingIsCreating(t *testing.T) {
 	adapter, _ := setupTestAdapter(t, map[string]http.HandlerFunc{
 		"/instances/inst-boot": func(w http.ResponseWriter, r *http.Request) {
@@ -645,10 +643,9 @@ func captureWarn(t *testing.T, fn func()) bool {
 // TestMapStatus pins the full documented state matrix. Vultr's enums are
 // status: pending|active|suspended|closed (+resizing), server_status:
 // none|locked|installingbooting|isomounting|ok, power_status: running|stopped.
-// The matrix IS the bug: on 2026-09-10 a mid-install VM (active + stopped +
-// installingbooting) mapped to "stopping", and the lifecycle harness read that
-// as a dying instance — CI run 34484707350, verbatim
-// `creating@+0s -> stopping@+1m4s`.
+// The matrix IS the regression guard: a mid-install VM (active + stopped +
+// installingbooting) mapped to "stopping" reads to a lifecycle harness
+// as a dying instance (`creating -> stopping`).
 func TestMapStatus(t *testing.T) {
 	cases := []struct {
 		status, power, server, want string
@@ -658,7 +655,7 @@ func TestMapStatus(t *testing.T) {
 		{status: "pending", power: "stopped", server: "none", want: "creating"},
 
 		// Active + installing: server_status decides BEFORE power_status. This
-		// row is the 2026-09-10 red.
+		// row is the mid-install case.
 		{status: "active", power: "stopped", server: "installingbooting", want: "creating"},
 		{status: "active", power: "stopped", server: "locked", want: "creating"},
 		{status: "active", power: "stopped", server: "isomounting", want: "creating"},
@@ -750,8 +747,7 @@ func TestListProvisioned_FiltersForeignLabels(t *testing.T) {
 // TestListAllProvisioned_IncludesForeignLabels pins the RawLister contract: the
 // UNFILTERED enumeration the leak sweep needs. A smoke orphan's "smoke-gpu-"
 // prefix is outside the instanceid ownership grammar by design, so
-// ListProvisioned can never see it — which is exactly why the 2026-09-06 leak
-// read as a green sweep row for 44h.
+// ListProvisioned can never see it — a leak would read as a green sweep row.
 func TestListAllProvisioned_IncludesForeignLabels(t *testing.T) {
 	adapter, _ := setupTestAdapter(t, map[string]http.HandlerFunc{
 		"/instances": func(w http.ResponseWriter, r *http.Request) {
@@ -845,8 +841,8 @@ func TestParseGPUCount(t *testing.T) {
 	}
 }
 
-// liveCatalogFixture mirrors the UNFILTERED GET /v2/plans shape live on
-// 2026-11-04, after Vultr moved its whole-GPU plans from type "vcg" to "vdm":
+// liveCatalogFixture mirrors the UNFILTERED GET /v2/plans shape
+// after Vultr moved its whole-GPU plans from type "vcg" to "vdm":
 // a stocked-out vcg L40S (still carries gpu_type), two vdm NVIDIA plans with
 // stock (no gpu_type/gpu_count/gpu_vram_gb, GPU only in the id), a stocked-out
 // 16×A16 vdm plan, an in-stock AMD vdm plan (no canonical type, skipped), and

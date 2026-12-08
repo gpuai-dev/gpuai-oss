@@ -18,11 +18,11 @@ import (
 // gateway refuses and the security group drops, so the tunnel never establishes
 // and the customer gets an instance they cannot reach.
 //
-// That trap was live when prod exhausted its 256 ports on 2026-09-12 (3,980
-// failed launches in 92 minutes, peak demand 262). Making the allocator read the
+// That trap bites exactly when a deployment exhausts its default 256 ports and
+// every further launch fails. Making the allocator read the
 // SAME configured string the gateway does means the two can no longer disagree,
-// and an environment can widen on its own schedule: demo can run 1024 ports
-// while prod is still on 256, with no code change in between.
+// and an environment can widen on its own schedule: one can run 1024 ports
+// while another is still on 256, with no code change in between.
 type PortRange struct {
 	Min int
 	Max int

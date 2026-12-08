@@ -10,7 +10,7 @@ import (
 )
 
 // gpuNameMap maps Vultr's gpu_type identifier → GPU.ai canonical type. Keys
-// are the exact strings the /plans catalog returns (live 2026-08-11:
+// are the exact strings the /plans catalog returns (currently
 // NVIDIA_A16, NVIDIA_A40, NVIDIA_L40S; A40 sells only fractional vGPU slices
 // today, mapped anyway so a future whole-GPU A40 plan flows without an edit).
 var gpuNameMap = map[string]provider.GPUType{
@@ -83,7 +83,7 @@ func parseGPUCount(raw []byte) (int, bool) {
 
 // planIDModel maps the GPU token of a plan id ("vcg-<model>-<n>c-<ram>g-
 // <vram>vram") → canonical type, for "vdm" rows that carry no gpu_type. The
-// tokens are the ones live on 2026-11-04. Each model is the variant Vultr
+// tokens are the ones in the current catalog. Each model is the variant Vultr
 // actually sells under it: the A100 plans are 80 GB cards, and the 8×H100
 // plan is the HGX (SXM) board its bare-metal twin lists as NVIDIA_H100. AMD
 // tokens (mi325x, mi355x) are absent because there is no canonical AMD type;
@@ -143,8 +143,8 @@ func planGPU(p plan) (gt provider.GPUType, count, vramPerGPU int, ok bool) {
 }
 
 // regionCity maps Vultr's region id (a 3-letter airport-style code, the value
-// POST /instances takes) → human city label, from the live /v2/regions list
-// (2026-08-11). Used for logging/debug only; offerings emit the NATIVE code
+// POST /instances takes) → human city label, from the /v2/regions list.
+// Used for logging/debug only; offerings emit the NATIVE code
 // as both Region and DatacenterLocation and
 // internal/availability/canonicalRegionMap owns the canonical bucketing.
 var regionCity = map[string]string{
@@ -159,7 +159,7 @@ var regionCity = map[string]string{
 	"yto": "Toronto",
 }
 
-// KnownRegion reports whether a region id is in the live-verified Vultr set.
+// KnownRegion reports whether a region id is in the known Vultr set.
 func KnownRegion(id string) bool {
 	_, ok := regionCity[id]
 	return ok

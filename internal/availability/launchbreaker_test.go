@@ -21,9 +21,9 @@ func TestLaunchKey(t *testing.T) {
 	}
 }
 
-// TestLaunchKey_ShapeScoped is the reason gpu_count joined the key. On prod over
-// the 14 days to 2026-09-17, one provider's l40 x1 failed 2/46 (4.3%, healthy and
-// selling) while l40 x4 failed 10/10 and b200 x8 failed 5/5. Sharing one circuit
+// TestLaunchKey_ShapeScoped is the reason gpu_count joined the key. One
+// provider's x1 shape of a GPU type can be healthy and selling while its x4
+// shape of the same type fails every launch. Sharing one circuit
 // means either the dead shape keeps selling (x1 successes reset the counter) or
 // the healthy one is suppressed with it. A 4-GPU placement needs four free GPUs
 // on one host; a 1-GPU placement needs one. Different questions, different
@@ -71,7 +71,7 @@ func TestLaunchBreaker_ShapeIsolation(t *testing.T) {
 	}
 }
 
-// TestPoller_LaunchBreakerSuppressesDeadSKU — the GPU-108 shape: the
+// TestPoller_LaunchBreakerSuppressesDeadSKU — the dead-SKU shape: the
 // provider's availability API is perfectly healthy and keeps advertising a
 // SKU whose launches die at boot. Once the launch-outcome breaker trips for
 // that (provider, gpu_type), the poller drops the row from the catalog while

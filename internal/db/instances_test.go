@@ -22,7 +22,7 @@ func uniqueInstanceTestID(t *testing.T) string {
 	return "gpu-" + hex.EncodeToString(b)
 }
 
-// TestInstanceUnreachableSinceWriters pins the two halves of the GPU-77 status
+// TestInstanceUnreachableSinceWriters pins the two halves of the unreachable status
 // flag (schema v88):
 //
 //   - SetInstanceUnreachableSince is FIRST-ANNOUNCE-WINS. T0 is the timestamp

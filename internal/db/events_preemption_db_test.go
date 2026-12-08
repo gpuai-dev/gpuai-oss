@@ -9,7 +9,7 @@ import (
 )
 
 // events_preemption_db_test.go covers the v91 'preemption_warned' /
-// 'preemption_reclaimed' instance_events values (GPU-50) against a REAL
+// 'preemption_reclaimed' instance_events values against a REAL
 // Postgres. The source-only drift guard (instance_events_constraint_test.go)
 // proves the migration and the Go writers agree on the value list; this proves
 // the migrated database actually accepts the inserts, which is the half a
@@ -25,7 +25,7 @@ import (
 // event_type CHECK by exactly the two spot-preemption values the watcher emits,
 // and that the widened constraint still constrains.
 //
-// It also pins the second half of the GPU-50 bug: recordEvent hands the SAME
+// It also pins the silent-failure symptom: recordEvent hands the SAME
 // struct to the SSE callback that the INSERT was supposed to populate via
 // RETURNING, so a rejected insert published an event with an empty event_id and
 // a zero created_at. Asserting both fields come back non-zero is what makes a
@@ -54,7 +54,7 @@ func TestCreateInstanceEvent_PreemptionAllowedByCheck(t *testing.T) {
 		}
 		if ev.EventID == "" || ev.CreatedAt.IsZero() {
 			t.Errorf("insert of %q must return event_id + created_at (the SSE callback republishes this "+
-				"struct — zero values are the GPU-50 malformed-event symptom), got %q / %v",
+				"struct — zero values are the malformed-event symptom), got %q / %v",
 				eventType, ev.EventID, ev.CreatedAt)
 		}
 	}

@@ -1,5 +1,5 @@
 // Package registrycheck is the pre-flight pullability check for customer
-// images (Phase 1 of custom images). Before any money is spent on a GPU, the
+// images (of custom images). Before any money is spent on a GPU, the
 // create-instance handler asks this client whether the image actually exists,
 // is anonymously pullable, and runs on linux/amd64 — and captures the image
 // config's Entrypoint/Cmd so the bootstrap can start the customer's workload
@@ -158,8 +158,8 @@ type imageConfig struct {
 	} `json:"config"`
 }
 
-// Credentials is a private-registry login for an authenticated pre-flight
-// (custom images Phase 2). The password is a live secret: it exists only in
+// Credentials is a private-registry login for an authenticated pre-flight.
+// The password is a live secret: it exists only in
 // memory on the launch path and must never be logged or persisted by callers.
 type Credentials struct {
 	Username string

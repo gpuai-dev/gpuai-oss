@@ -10,23 +10,20 @@ import (
 // for an hour after its bootstrap never phoned home (a tunnel stall). Another
 // stall on the same machine holds it for another hour; nothing is held longer.
 //
-// A tunnel stall follows the machine. On 2026-10-07 one marketplace RTX 4090
-// in Vietnam, the cheapest 4090 in the catalog, took five customer-path launches
-// in two hours; each reached "starting" within two minutes, never became
-// reachable, and failed about nine minutes in after its rescue found no
-// replacement. A container rented directly on that machine ran fine, so
-// whatever breaks is between the host and GPU.ai's bootstrap, and it repeats.
-// A dead image pull does not follow the machine the same way: of four hosts
-// that never finished pulling, three booted when rented again, so a dead pull
-// never quarantines.
+// A tunnel stall follows the machine. A host whose launches reach "starting"
+// but never become reachable tends to do the same on the next launch, and a
+// cheap one keeps being picked. A container rented directly on such a machine
+// can run fine, so whatever breaks is between the host and GPU.ai's bootstrap,
+// and it repeats. A dead image pull does not follow the machine the same way:
+// a host that never finished pulling usually boots when rented again, so a
+// dead pull never quarantines.
 const DefaultHostQuarantineHold = time.Hour
 
 // DefaultHostQuarantineMax caps how many machines are held at once, so the
-// quarantine can never take a meaningful share of the pool: about 2% of the
-// roughly 300 marketplace offers that pass GPU.ai's search filters. Production saw
-// about 0.7 marketplace tunnel-stall failures a day from 9/24 to 10/6 and never more
-// than two in an hour, so the cap is a backstop, not a working limit. When it
-// is reached, the hold closest to expiring makes room for the new one.
+// quarantine can never take a meaningful share of a marketplace pool that
+// lists hundreds of offers. Tunnel stalls on distinct machines are rare, so
+// the cap is a backstop, not a working limit. When it is reached, the hold
+// closest to expiring makes room for the new one.
 const DefaultHostQuarantineMax = 5
 
 // DefaultHostQuarantineBurstMachines and DefaultHostQuarantineBurstWindow tell
@@ -35,8 +32,8 @@ const DefaultHostQuarantineMax = 5
 // unreachable, every marketplace boot stalls on whatever machine it lands on.
 // Quarantining those machines would churn the hold set through healthy hosts
 // and leave up to DefaultHostQuarantineMax of them off sale for an hour after
-// the outage ends. Production never saw more than two marketplace tunnel stalls in an
-// hour, so stalls on three different machines within 15 minutes are read as
+// the outage ends. Independent machine faults rarely coincide, so stalls on
+// three different machines within 15 minutes are read as
 // platform-side: the holds those stalls placed are released, no new hold is
 // recorded, and an error is logged, until fewer than three machines have
 // stalled in the last 15 minutes. One machine stalling again and again is

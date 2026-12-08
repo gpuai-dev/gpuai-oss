@@ -9,11 +9,11 @@ import (
 	"github.com/jackc/pgx/v5"
 )
 
-// PublicIdempotencyKey is one row of public_api_idempotency_keys (Phase 18 v13).
+// PublicIdempotencyKey is one row of public_api_idempotency_keys (v13).
 //
 // Scope: (api_key_id, idempotency_key). NOT org-scoped — two api_keys in the
 // same org with the same Idempotency-Key string are intentionally independent
-// (Stripe-compat per D-11).
+// (Stripe-compatible).
 type PublicIdempotencyKey struct {
 	APIKeyID        string
 	Key             string
@@ -30,7 +30,7 @@ type PublicIdempotencyKey struct {
 //
 // The 24h filter is belt-and-suspenders alongside PrunePublicIdempotencyKeys:
 // even if the prune ticker is delayed or down, query-time filtering prevents
-// stale-entry replays (Stripe-compat 24h dedup window per D-11).
+// stale-entry replays (Stripe-compatible 24h dedup window).
 func (p *Pool) GetPublicIdempotencyKey(ctx context.Context, apiKeyID, key string) (*PublicIdempotencyKey, error) {
 	var ik PublicIdempotencyKey
 	err := p.pool.QueryRow(ctx,
@@ -53,7 +53,7 @@ func (p *Pool) GetPublicIdempotencyKey(ctx context.Context, apiKeyID, key string
 // CreatePublicIdempotencyKey inserts a new in-progress row (response_code NULL).
 // Returns ErrIdempotencyKeyExists on PK conflict (api_key_id, idempotency_key).
 //
-// This is the Eager Creation pattern (Pattern 2 from RESEARCH.md): INSERT
+// This is eager creation: INSERT
 // first, the middleware re-reads on 23505 conflict to dedup concurrent
 // retries.
 func (p *Pool) CreatePublicIdempotencyKey(ctx context.Context, apiKeyID, key, requestHash string) error {

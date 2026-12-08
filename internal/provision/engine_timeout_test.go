@@ -10,13 +10,13 @@ import (
 	"github.com/gpuai-dev/gpuai-oss/internal/provider"
 )
 
-// TestProgressStatus_Timeout_TerminatesUpstream is the mandatory BLOCK-04 (SC-3)
+// TestProgressStatus_Timeout_TerminatesUpstream is the mandatory timeout
 // test: when the provisioning timeout fires before the upstream ever reaches
 // running, progressStatus must call provider.Terminate on the stuck upstream
 // (with the instance's OWN UpstreamID + Region) BEFORE it marks the row error,
 // so a pod stuck in "creating" stops costing money.
 //
-// It is fast because Plan 01 made the timeout injectable: provisionTimeout is set
+// It is fast because the timeout is injectable: provisionTimeout is set
 // to 5ms, so the `case <-timeout:` branch fires almost immediately (well before
 // the 5s poll ticker would tick), driving the timeout path deterministically with
 // no live Postgres and no 10-minute wait.
@@ -108,7 +108,7 @@ func TestProgressStatus_Timeout_TerminatesUpstream(t *testing.T) {
 // failure paths (timeout + upstream-terminal) call. Driving the helper directly
 // gives fast, deterministic coverage of the second call site's exact teardown
 // logic without a 5s real-ticker wait (the poll ticker is not injectable, and
-// widening that seam is out of scope for this plan). The two call sites are
+// widening that seam is out of scope here). The two call sites are
 // covered because they invoke this identical, here-tested helper.
 func TestTerminateStuckUpstream(t *testing.T) {
 	const (
@@ -157,7 +157,7 @@ type notFoundErr struct{}
 
 func (e *notFoundErr) Error() string { return "instance not found" }
 
-// TestReapStuckProvisions_TerminatesAndClosesBilling is the AUDIT-05-001/002
+// TestReapStuckProvisions_TerminatesAndClosesBilling is the durable-reaper
 // guard: the durable reaper must terminate the stuck upstream, mark the row
 // error, AND close its billing session — in that order (stop the money before
 // giving up tracking) — for an instance left in a pre-ready state past its boot

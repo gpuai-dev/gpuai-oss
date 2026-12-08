@@ -1,19 +1,18 @@
 package health
 
-// Tunnel reachability probe (GPU-49).
+// Tunnel reachability probe.
 //
 // WHY IT EXISTS: the health monitor asks the upstream provider "is this node
 // running?" and the provider answers about the VM, not about the customer's
-// path to it. Twice in ~10 days a pod's sshd (or its frpc client) died while
-// the provider kept reporting "running" — so the monitor was satisfied, the
-// dashboard was green, billing kept accruing, and the first anyone heard of it
-// was a support ticket. This probe asks the question the customer actually
+// path to it. A pod's sshd (or its frpc client) can die while the provider
+// keeps reporting "running" — the monitor is satisfied, the dashboard is
+// green, billing keeps accruing, and nothing in the system notices.
+// This probe asks the question the customer actually
 // cares about: can something reach sshd through the FRP gateway right now?
 //
-// SCOPE. Originally strictly observability; the product decision it deferred
-// was made on 2026-08-20 (support ticket: a marketplace host died at 18:44 UTC, the
-// customer's instance stayed status=running and kept billing until they
-// terminated it by hand at 18:55). The decision: a tunnel that stays
+// SCOPE. Originally strictly observability, which left one case uncovered: a
+// host dies, the instance stays status=running, and it keeps billing until
+// the customer terminates it by hand. So a tunnel that stays
 // connect_failed for unreachableEscalateAfter IS a lifecycle failure — the
 // monitor terminates the upstream node, fails the instance, and closes billing
 // backdated to the outage start so the customer never pays for the dead
@@ -23,19 +22,18 @@ package health
 // terminating healthy work over a blip, or mass-terminating the fleet when the
 // gateway itself dies — are still wrong.
 //
-// GPU-77 lifted the scope the rest of the way, deliberately: a confirmed
+// The scope was then lifted the rest of the way, deliberately: a confirmed
 // outage now WRITES STATUS (instances.unreachable_since, which the API read
 // paths map to the customer-facing status "unreachable") and, when the outage
 // ENDS without escalating, WRITES MONEY (an unreachable_credit ledger row for
-// the dead window — see credit.go). The escalation path was the only one the
-// 2026-08-20 decision covered; the two commoner endings, recovery inside the
-// grace and the customer terminating mid-outage, left the dead window fully
-// billed and were being settled by hand ($5 of goodwill for $1.35 of harm).
+// the dead window — see credit.go). Escalation alone covers only one ending;
+// the two commoner ones, recovery inside the grace and the customer
+// terminating mid-outage, would otherwise leave the dead window fully billed.
 // The tracker below still only *decides* — it reports which ended episodes are
 // creditable and which are not; every DB/provider/ledger write stays in
 // monitor.go and credit.go with the other closeout paths.
 //
-// ALERT CONTRACT (ALRT-02): a level=ERROR structured slog line IS the alert.
+// ALERT CONTRACT: a level=ERROR structured slog line IS the alert.
 // Route it with whatever log-based alerting the deployment uses (a metric
 // filter on the exact message). There is no notification client in this
 // package, on purpose.
@@ -67,7 +65,7 @@ const (
 	// Probe failure classifications. These ride on customer-visible
 	// instance_events metadata, so they are a CLOSED set of net-level facts —
 	// never a raw dial error (which would leak the gateway host/port) and never
-	// an upstream provider name (INFPRIV-06).
+	// an upstream provider name.
 	//
 	//	connect_failed — nothing accepted the TCP connection on the gateway's
 	//	  remote port. The proxy mapping is gone: frpc died, lost its control
@@ -93,8 +91,8 @@ const (
 	// outage start); overridable via TUNNEL_ESCALATE_AFTER.
 	// At the 60s monitor cadence this is ~10 consecutive failed probes — far
 	// past any frpc reconnect, gateway restart, or transient network event
-	// observed in production, and short enough that a customer discovers the
-	// failure from the dashboard rather than from a support ticket.
+	// event, and short enough that the dashboard reports the failure before the
+	// customer has to.
 	unreachableEscalateAfter = 10 * time.Minute
 
 	// unreachableEscalateMinFails is the minimum OBSERVED failed probes an
@@ -254,7 +252,7 @@ type creditableWindow struct {
 
 // evictedEpisode is one announced, non-escalated episode that ended because
 // the instance left the active set — overwhelmingly, the customer terminated
-// it mid-outage (the 2026-08-20 incident shape). There is no recovery probe to
+// it mid-outage. There is no recovery probe to
 // hang the credit off, so retain reports it instead.
 type evictedEpisode struct {
 	instanceID string
@@ -326,7 +324,7 @@ func (t *reachabilityTracker) recordFailure(instanceID, reason string, now time.
 // announced outage, plus the window that outage owes the customer (nil when it
 // owes nothing). A success on a tunnel that never crossed the threshold is
 // silent — nothing was ever claimed to be down, so there is nothing to undo and
-// nothing to refund; that is the majority of production observations.
+// nothing to refund; that is the common case.
 //
 // The window comes back from the SAME locked read that deletes the episode, so
 // a caller can never observe a recovery whose window has already been dropped.

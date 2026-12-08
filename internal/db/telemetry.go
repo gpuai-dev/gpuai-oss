@@ -11,7 +11,7 @@ import (
 )
 
 // GPUTelemetrySample is one in-pod nvidia-smi sample for one instance at one
-// instant (TELEM-01). The metric fields are nullable pointers: a malformed or
+// instant. The metric fields are nullable pointers: a malformed or
 // partial nvidia-smi line stores NULLs rather than failing the ingest, so a
 // sparse sampler (an image without full --query-gpu support) degrades
 // gracefully. TS is populated on reads (the DB defaults it to now() on insert).
@@ -70,8 +70,8 @@ func parseMetricInt(tok string) (int, bool) {
 	return 0, false
 }
 
-// InsertGPUTelemetry appends one telemetry row for instanceID with ts=now()
-// (TELEM-01). Self-transacting: this is the per-instance-token ingest path, not
+// InsertGPUTelemetry appends one telemetry row for instanceID with ts=now().
+// Self-transacting: this is the per-instance-token ingest path, not
 // an admin mutation, so it needs no audit coupling. Nullable metric pointers
 // store NULL when nil. Uses bound $N params (never interpolate).
 func (p *Pool) InsertGPUTelemetry(ctx context.Context, instanceID string, s GPUTelemetrySample) error {

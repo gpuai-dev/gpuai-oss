@@ -12,14 +12,14 @@ import (
 	"github.com/gpuai-dev/gpuai-oss/internal/provision"
 )
 
-// Operation is the public-API operation response shape (D-08, D-09).
+// Operation is the public-API operation response shape.
 //
-// Privacy contract (PRIV-08): no api_key_id, no org_id, no metadata.
+// Privacy contract: no api_key_id, no org_id, no metadata.
 // Metadata contains the original request body (snapshotted on
 // CreateOperation) which may include MaxPricePerHour or other fields the
 // caller already has — we deliberately do NOT round-trip it on the wire
 // because the schema's `metadata JSONB` could grow into upstream-leaking
-// territory in future plans. Surface only the FSM-relevant fields.
+// territory later. Surface only the FSM-relevant fields.
 //
 // `Error` is omitted on succeeded/in_progress/pending and populated on
 // failed/cancelled. `ResourceID` is omitted until the engine attaches
@@ -37,8 +37,8 @@ type Operation struct {
 	Error       *OperationErr `json:"error,omitempty"`
 	// Result is the terminal-success payload. For a template deploy it carries
 	// the non-secret app coordinates (app_basic_auth_user/app_url/terminal_url).
-	// The basic-auth PASSWORD is stripped at read time (GPU-59) — the stored
-	// row may still carry app_basic_auth_pass (pre-GPU-59 writes and the
+	// The basic-auth PASSWORD is stripped at read time — the stored
+	// row may still carry app_basic_auth_pass (older writes and the
 	// create-FSM's persist both do), but operationToResponse removes the key
 	// before it reaches the wire. Clients retrieve the password via
 	// GET /v1/instances/{id}?include=credentials instead. omitempty so
@@ -49,7 +49,7 @@ type Operation struct {
 	UpdatedAt   time.Time       `json:"updated_at"`
 	CompletedAt *time.Time      `json:"completed_at,omitempty"`
 	// Warnings are create-time advisories (e.g. the model-size guard failing
-	// open on a gated Hugging Face repo, GPU-40). Set ONLY on the synchronous
+	// open on a gated Hugging Face repo). Set ONLY on the synchronous
 	// 202 from POST /v1/instances — never persisted, so GET /v1/operations/{id}
 	// reads omit the field.
 	Warnings []string `json:"warnings,omitempty"`
@@ -69,7 +69,7 @@ type OperationErr struct {
 // Excludes api_key_id, org_id, metadata, version (FSM-internal). Error
 // pointer is populated only when ErrorCode is non-nil — pending/succeeded
 // operations omit the error envelope entirely. The result is passed through
-// redactOperationResult so app_basic_auth_pass never reaches the wire (GPU-59).
+// redactOperationResult so app_basic_auth_pass never reaches the wire.
 func operationToResponse(o *db.Operation) Operation {
 	out := Operation{
 		OperationID: o.OperationID,
@@ -101,12 +101,12 @@ const msgDeleteFailed = "We couldn't confirm the instance was torn down yet. We'
 // error_detail — an INTERNAL column that keeps the full operator detail) into
 // the customer-safe Operation.Error.Detail.
 //
-// GPU-61 used to scrub only the provider brand and pass the rest through, but
-// the rest is the supplier's raw HTTP body: the 2026-09-22 "HTTP 400:
-// {"error":"insufficient_credit",…}" and another supplier's "Your account
-// balance is too low to rent a pod" read as the CUSTOMER's balance being
+// Scrubbing only the provider brand and passing the rest through is not
+// enough: the rest is the supplier's raw HTTP body, and an "HTTP 400:
+// {"error":"insufficient_credit",…}" or a supplier's "Your account
+// balance is too low to rent a pod" reads as the CUSTOMER's balance being
 // empty. So the raw
-// string is now never shown: provision.CustomerFailureMessageFromText maps it
+// string is never shown: provision.CustomerFailureMessageFromText maps it
 // to a fixed sentence per failure class (supplier-unfunded / capacity /
 // price-changed / our own sentence / generic). Rendering at read time also
 // fixes every historical row. scrubProviderNames still runs last as a
@@ -120,9 +120,9 @@ func customerOperationDetail(kind, raw string) string {
 }
 
 // redactOperationResult strips the app basic-auth password from a stored
-// operation result before it reaches the wire (GPU-59). Map-based so every
+// operation result before it reaches the wire. Map-based so every
 // other (unknown/future) result key survives untouched — historical rows
-// written before GPU-59 are covered because the strip happens at read time.
+// written before the strip existed are covered because the strip happens at read time.
 // Fails CLOSED: a result that cannot be parsed is dropped entirely rather
 // than passed through unstripped.
 func redactOperationResult(operationID string, result json.RawMessage) json.RawMessage {
@@ -174,7 +174,7 @@ func (deps PublicDeps) resolveOperationStore() operationStore {
 
 // handleGetOperation serves GET /v1/operations/{id}. Issuer-scoped: only
 // the api_key that issued the operation can read it. Cross-key access
-// returns 404 (matches PRIV-08 / D-07 idempotent-destroy semantics — we
+// returns 404 (matches the idempotent-destroy semantics — we
 // must not leak existence to other keys in the same org).
 func (deps PublicDeps) handleGetOperation(w http.ResponseWriter, r *http.Request) {
 	apiKey := APIKeyFromContext(r.Context())

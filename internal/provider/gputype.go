@@ -8,7 +8,7 @@ import (
 // gputype.go answers one question: is this string a GPU model the platform can
 // ever offer?
 //
-// WHY IT EXISTS (FE finding, 2026-09-09). A watch rule's gpu_model was accepted
+// WHY IT EXISTS. A watch rule's gpu_model was accepted
 // as free text on both the dashboard and the public API, and the alert
 // evaluator matches it by EXACT string equality against the availability cache
 // (internal/alerts/condition.go: `o.GPUModel != t.GPUModel`). So a rule saved

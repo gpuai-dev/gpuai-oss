@@ -47,7 +47,7 @@ type EnvSpec struct {
 }
 
 // TemplateSpec is one operator-curated deployable application. Image and
-// StartCommand are INTERNAL orchestration details (TMPL-13 defense-by-omission)
+// StartCommand are INTERNAL orchestration details (defense-by-omission)
 // — they are present in the embedded catalog but the public wire view
 // (internal/api/public/handlers_templates.go) structurally omits them.
 type TemplateSpec struct {
@@ -56,28 +56,28 @@ type TemplateSpec struct {
 	Category        string `json:"category"`
 	Kind            string `json:"kind"`             // v1: "service" only
 	Status          string `json:"status,omitempty"` // "" or "coming_soon"
-	Image           string `json:"image"`            // INTERNAL — omit from wire (TMPL-13)
+	Image           string `json:"image"`            // INTERNAL — omit from wire
 	ContainerDiskGB int    `json:"container_disk_gb"`
 	MinVRAMGB       int    `json:"min_vram_gb"`
-	// MinCUDA is the CUDA version the image's own NVIDIA_REQUIRE_CUDA demands
-	// (GPU-112). Placement must not put the template on a host whose driver
+	// MinCUDA is the CUDA version the image's own NVIDIA_REQUIRE_CUDA demands.
+	// Placement must not put the template on a host whose driver
 	// cannot run it: the provider-wide floor is a baseline for the pool, not a
 	// promise about any one image, and a host that clears the baseline while
 	// falling short of this one boots into "the NVIDIA driver on your system
 	// is too old". Zero means "no template-specific floor" — the provider
-	// baseline alone applies, which is the pre-GPU-112 behaviour.
+	// baseline alone applies.
 	//
 	// Enforced only by adapters with per-host placement on marketplace
 	// capacity (where host drivers vary); other adapters ignore it. Absent for images whose base declares no
 	// requirement we can read — that is "unknown", not "none".
 	MinCUDA            float64   `json:"min_cuda,omitempty"`
 	MinGPUCount        int       `json:"min_gpu_count"`
-	ReadyTimeoutSecond int       `json:"ready_timeout_seconds"` // A5
+	ReadyTimeoutSecond int       `json:"ready_timeout_seconds"`
 	Ports              []Port    `json:"ports"`
 	Env                []EnvSpec `json:"env"`
-	StartCommand       string    `json:"start_command"` // INTERNAL — omit from wire (TMPL-13)
+	StartCommand       string    `json:"start_command"` // INTERNAL — omit from wire
 	DocsURL            string    `json:"docs_url"`
-	// Description + Includes are customer-facing catalog metadata (D-64-03):
+	// Description + Includes are customer-facing catalog metadata:
 	// a one-line blurb and a short "what's inside" list, surfaced on the deploy
 	// hub cards, the public catalog API, and the CLI. Optional — legacy entries
 	// without them simply omit the fields on the wire.
@@ -99,12 +99,11 @@ type Catalog struct {
 	specs []*TemplateSpec
 }
 
-// Load parses the catalog JSON and returns an immutable Catalog. It mirrors the
-// inference catalog's Load control flow: version==1 gate, dup-id reject,
-// per-entry validation. A spec with status=="coming_soon" may omit its image
-// and skips the remaining eligibility/port checks — the escape hatch lets the
-// operator advertise an upcoming template without a built image (mirrors
-// internal/inference/catalog/catalog.go:348-350).
+// Load parses the catalog JSON and returns an immutable Catalog: version==1
+// gate, dup-id reject, per-entry validation. A spec with status=="coming_soon"
+// may omit its image and skips the remaining eligibility/port checks — the
+// escape hatch lets the operator advertise an upcoming template without a
+// built image.
 func Load(raw []byte) (*Catalog, error) {
 	var f catalogFile
 	if err := json.Unmarshal(raw, &f); err != nil {
@@ -181,7 +180,7 @@ func Load(raw []byte) (*Catalog, error) {
 			if e.Key == "" {
 				return nil, fmt.Errorf("catalog: template %q env[%d] has empty key", s.ID, i)
 			}
-			// MD-05: reject keys reserved by the GPU.ai bootstrap (the GPUAI_*
+			// Reject keys reserved by the GPU.ai bootstrap (the GPUAI_*
 			// control vars + PUBLIC_KEY). The provider adapter merges these
 			// internal vars with "internal wins", so a colliding template key
 			// would be SILENTLY dropped at deploy time and the app would boot
@@ -191,7 +190,7 @@ func Load(raw []byte) (*Catalog, error) {
 				return nil, fmt.Errorf("catalog: template %q env[%d] key %q is reserved by the GPU.ai bootstrap", s.ID, i, e.Key)
 			}
 		}
-		// Resource-floor sanity (Pitfall 2: containerDisk must be set or the
+		// Resource-floor sanity (containerDisk must be set or the
 		// service ENOSPCs on boot). MinVRAM/MinGPU must be at least 1.
 		if s.ContainerDiskGB < MinDiskGB {
 			return nil, fmt.Errorf("catalog: template %q container_disk_gb %d below floor (>=%d)", s.ID, s.ContainerDiskGB, MinDiskGB)

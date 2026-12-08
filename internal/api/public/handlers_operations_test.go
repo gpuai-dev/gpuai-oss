@@ -179,8 +179,8 @@ func contains(haystack, needle string) bool {
 // to avoid go vet drift if this file is read in isolation.
 var _ = time.Now
 
-// TestHandleGetOperation_SupplierUnfundedIsCustomerSafe replays the exact
-// 2026-09-22 prod failure: the stored detail names the supplier and carries
+// TestHandleGetOperation_SupplierUnfundedIsCustomerSafe replays a
+// supplier-unfunded failure: the stored detail names the supplier and carries
 // its raw "insufficient_credit" body. The wire must carry neither — only the
 // supplier-unfunded sentence that says it is not the customer's balance.
 func TestHandleGetOperation_SupplierUnfundedIsCustomerSafe(t *testing.T) {

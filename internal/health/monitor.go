@@ -22,21 +22,21 @@ type MonitorDeps struct {
 	// OnEvent is called when a health event is detected (interruption, failure).
 	// Used to push events to SSE broker. Nil means no notification.
 	OnEvent func(event db.InstanceEvent)
-	// InstanceEvents receives instance.failed webhook events (GPU-45) when a
+	// InstanceEvents receives instance.failed webhook events when a
 	// closeout path wins its optimistic status flip. Nil disables webhook
 	// publishing. public.InstanceEventPublisher satisfies it.
 	InstanceEvents InstanceEventSink
 	// TunnelProbeHost is the public host of the FRP gateway that terminates
 	// customer SSH tunnels — the address the reachability probe dials on each
-	// instance's allocated remote port (GPU-49). Empty DISABLES tunnel probing,
+	// instance's allocated remote port. Empty DISABLES tunnel probing,
 	// matching the "empty FRP_TOKEN disables tunneling" convention, so dev
 	// setups without a gateway don't emit a storm of false unreachables.
 	TunnelProbeHost string
 
-	// Tunnel reachability knobs (GPU-77). Every one of
+	// Tunnel reachability knobs. Every one of
 	// them is ZERO-MEANS-DEFAULT: a deployment that sets none behaves exactly
 	// like the code that predates them. They exist because the numbers below
-	// were derived from ten days of measured production data, and the next
+	// were derived from measured data, and an
 	// incident may need them moved without waiting for a deploy — the config
 	// layer parses TUNNEL_FAIL_THRESHOLD and TUNNEL_ESCALATE_AFTER into them.
 	//
@@ -47,8 +47,8 @@ type MonitorDeps struct {
 	EscalateAfter time.Duration
 }
 
-// InstanceEventSink is the narrow webhook-emission seam the monitor needs
-// (GPU-45). Declared locally — mirroring the per-consumer seam convention —
+// InstanceEventSink is the narrow webhook-emission seam the monitor needs.
+// Declared locally — mirroring the per-consumer seam convention —
 // because the concrete publisher lives in internal/api/public, which this
 // package must not import.
 type InstanceEventSink interface {
@@ -73,9 +73,9 @@ type Monitor struct {
 	// instance was first kept against its provider's word. See tunnel_veto.go.
 	tunnelVetoes tunnelVetoTracker
 	// reachability turns per-tick probe results into transitions so a dead
-	// tunnel pages once, not once per tick (GPU-49). See reachability.go.
+	// tunnel pages once, not once per tick. See reachability.go.
 	reachability *reachabilityTracker
-	// Resolved GPU-77 knobs (see MonitorDeps for what each one governs).
+	// Resolved reachability knobs (see MonitorDeps for what each one governs).
 	// failThreshold/escalateAfter are ALSO held by the tracker, which is what
 	// actually reads them per probe; the copies here exist so the resolution
 	// happens exactly once, in NewMonitor, and is assertable.
@@ -149,7 +149,7 @@ const (
 	TunnelStormAlertMessage = "tunnel unreachable storm: escalation suppressed"
 )
 
-// NewMonitor creates a new health monitor. Every GPU-77 knob resolves here,
+// NewMonitor creates a new health monitor. Every reachability knob resolves here,
 // once: a zero (unset) value takes the shipped default, so a deployment that
 // configures nothing behaves exactly as it did before the knobs existed.
 func NewMonitor(deps MonitorDeps) *Monitor {
@@ -179,7 +179,7 @@ func NewMonitor(deps MonitorDeps) *Monitor {
 	}
 }
 
-// emitInstanceFailed publishes the instance.failed webhook event (GPU-45).
+// emitInstanceFailed publishes the instance.failed webhook event.
 // Callers invoke it only after WINNING the optimistic UpdateInstanceStatus
 // flip to error, which is the exactly-once guard — a concurrent terminator
 // or a re-check of an already-closed-out instance never reaches this.
@@ -229,12 +229,12 @@ func (m *Monitor) checkAll(ctx context.Context) {
 	// Evict reachability state for instances that dropped out of the active set
 	// (terminated, stopped, errored). Done BEFORE the short-circuit below so an
 	// account that scales to zero instances doesn't strand its tracker entries
-	// for the lifetime of the process (GPU-49).
+	// for the lifetime of the process.
 	//
 	// Announced outages that died with their instance come back here: those are
 	// the customers who watched SSH die and terminated the instance themselves,
 	// so no recovery probe will ever notice the outage ended. They are credited
-	// AFTER this tick's probes (GPU-77) so the circuit breaker judges them
+	// AFTER this tick's probes so the circuit breaker judges them
 	// against a fresh fleet-wide picture rather than the previous tick's.
 	live := make(map[string]struct{}, len(instances))
 	for i := range instances {
@@ -388,8 +388,7 @@ func (m *Monitor) escalateUnreachable(ctx context.Context, inst *db.Instance, do
 	// CloseBillingSession below — which refunds every metered cent of the dead
 	// window and is therefore money-equivalent to a credit. Disqualify the
 	// episode from the ledger-credit path immediately, before that close, so a
-	// probe result racing in behind this flip cannot pay the same window twice
-	// (GPU-77, T-k00-04).
+	// probe result racing in behind this flip cannot pay the same window twice.
 	m.reachability.markEscalated(inst.InstanceID)
 
 	m.logger.Error("INSTANCE_UNREACHABLE: failing instance after sustained tunnel outage",
@@ -494,7 +493,7 @@ func (m *Monitor) checkInstance(ctx context.Context, inst *db.Instance) {
 		// The provider says the node is up. That is NOT the same as the
 		// customer being able to reach it: a dead sshd or a dead frpc leaves
 		// the upstream VM happily "running" while SSH is gone. Probe the
-		// tunnel before calling this healthy (GPU-49).
+		// tunnel before calling this healthy.
 		m.checkReachability(ctx, inst)
 		return
 
@@ -664,9 +663,9 @@ func (m *Monitor) handleNonSpotFailure(ctx context.Context, inst *db.Instance, p
 	// The provider says the instance is gone. Provider status APIs lag and
 	// flap, so before tearing the customer's machine down, ask the machine
 	// itself: if its sshd answers through our own tunnel, it is alive, and
-	// failing it would close billing on and destroy a working instance. Seen
-	// live on 2026-10-06: an RTX 3090 was failed 130s into a session while SSH
-	// through the tunnel answered with an unchanged boot ID. Keep it and look
+	// failing it would close billing on and destroy a working instance: a
+	// provider can report an instance gone shortly into a session while SSH
+	// through the tunnel still answers with an unchanged boot ID. Keep it and look
 	// again on the next tick; a machine that is really gone stops answering.
 	// Asked before the retries so a kept instance does not sleep through them
 	// every tick, and bounded (tunnelVetoMaxDuration) so a provider that means

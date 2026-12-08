@@ -13,7 +13,7 @@ import (
 // The startup GPU compute check (section 8b). A host whose nvidia-uvm path is
 // broken answers nvidia-smi and fails every CUDA call; a framework built
 // without kernels for the GPU's architecture does the same one layer up. Both
-// were billed as ready before this check existed.
+// would be reported ready without this check.
 
 func gpuCheckBootstrap(mode string) BootstrapData {
 	d := baseBootstrap()

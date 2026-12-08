@@ -10,15 +10,15 @@ import (
 // provision_failures.go owns the write side of the append-only provision-failure
 // ledger (v82). Two callers write to it — the provisioning engine (pre-instance
 // rejections, where no instance row exists yet) and SetInstanceError (failures a
-// created instance ran into) — and the admin Key Metrics read consumes it.
+// created instance ran into) — and operator metrics tooling consumes it.
 //
 // The ledger replaces the current-state `instances.status='error'` read the
-// failures panel used to run on. That read could not survive instance cleanup
+// failures view used to run on. That read could not survive instance cleanup
 // and could not see a launch rejected before the INSERT — the loudest sourcing
 // signal there is. Events here are immutable and windowed on occurred_at, so the
 // series is a true history.
 //
-// PRIVACY (INFPRIV-06): ProvisionFailureEvent.Reason carries raw engine/adapter
+// PRIVACY: ProvisionFailureEvent.Reason carries raw engine/adapter
 // error text and CAN name an upstream provider. It is backend-only. Nothing that
 // reads this table for the admin browser may select it — see
 // ProvisionFailuresByGPUModel, which returns counts and gpu_type only.
@@ -55,7 +55,7 @@ type ProvisionFailureEvent struct {
 // StockRelatedReason reports whether a failure reason says the platform had
 // nothing to give, as opposed to the launch having broken.
 //
-// It matches the same two engine sentinels #595's SQL matched with ILIKE —
+// It matches two engine sentinels —
 // ErrNoProvider ("no suitable provider available") and ErrOfferingUnavailable
 // ("selected machine is no longer available…") — case-insensitively, and is the
 // ONE classifier every write path shares so the engine hook and the

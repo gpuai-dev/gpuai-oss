@@ -7,8 +7,8 @@ import (
 // TestToGPUOfferings_WholeNodePricePassthrough pins the whole-node price
 // invariant on multi-GPU offerings: the supplier's price_per_hour covers the
 // whole gpu_count-GPU node and must be copied through unchanged — never
-// multiplied (an N-fold overcharge) and never divided (the GPU-64 2-3×
-// underquote theory, disproven 2026-09-01). The communitycloud twin carries the
+// multiplied (an N-fold overcharge) and never divided (an N-fold
+// underquote). The communitycloud twin carries the
 // same assertion; this test is what fails if either transform sneaks in here.
 func TestToGPUOfferings_WholeNodePricePassthrough(t *testing.T) {
 	resp := &availableResponse{

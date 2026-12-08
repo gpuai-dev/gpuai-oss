@@ -1,5 +1,5 @@
 // Package registrycred is the at-rest sealing primitive for private-registry
-// credentials (custom images Phase 2) — the platform's FIRST at-rest
+// credentials — the platform's FIRST at-rest
 // encryption primitive (everything stored before this was either a hash or an
 // HMAC secret whose exposure doesn't compromise a third-party account).
 //

@@ -5,19 +5,19 @@ import (
 	"net/http"
 )
 
-// Problem is the RFC 7807 application/problem+json response shape (D-10).
+// Problem is the RFC 7807 application/problem+json response shape.
 type Problem struct {
 	Type      string `json:"type"`
 	Title     string `json:"title"`
 	Status    int    `json:"status"`
 	Detail    string `json:"detail"`
 	Code      string `json:"code"`       // stable string from codeRegistry
-	RequestID string `json:"request_id"` // X-Request-Id (D-12)
+	RequestID string `json:"request_id"` // X-Request-Id
 }
 
 // codeRegistry is the single source of truth for stable error codes.
 // Adding a new code requires adding a row here AND in openapi/v1.yaml's
-// ErrorCode schema (Plan 18-10). The registry-coherence test
+// ErrorCode schema. The registry-coherence test
 // (TestCodeRegistryCoherence) ensures handlers cannot drift.
 var codeRegistry = map[string]int{
 	"unauthenticated":      http.StatusUnauthorized,
@@ -38,7 +38,7 @@ var codeRegistry = map[string]int{
 	// gpu_vram_too_small: the requested template declares a per-GPU VRAM floor
 	// the explicitly named gpu_type cannot meet — the template's OWN
 	// declaration says this combination cannot serve, so it is a hard block
-	// rather than a warning (D-2026-08-31). Not retryable as-sent: the same
+	// rather than a warning. Not retryable as-sent: the same
 	// request fails identically forever, so an SDK backoff loop can only spin.
 	// The detail names both numbers and the compatible GPU types, so the caller
 	// can fix it in one edit instead of guessing the next type.
@@ -61,7 +61,7 @@ var codeRegistry = map[string]int{
 	// 422 on an inconclusive check would refuse a legitimate re-enable and
 	// tell the customer their creator is invalid. 503 says retry.
 	//
-	// Registered here (plan 86-23) for the code plan 86-22 introduced. Note
+	// Registered here alongside the code that introduced it. Note
 	// that four other 503s in this package are still unregistered; this row is
 	// the shape they should follow, not an exception to a rule.
 	"creator_check_unavailable": http.StatusServiceUnavailable,

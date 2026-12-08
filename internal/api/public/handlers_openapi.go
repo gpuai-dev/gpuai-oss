@@ -7,7 +7,7 @@ import (
 	"github.com/gpuai-dev/gpuai-oss/internal/api/public/openapi"
 )
 
-// handleOpenAPISpec serves GET /v1/openapi.json. No auth required (D-03);
+// handleOpenAPISpec serves GET /v1/openapi.json. No auth required;
 // SDK generators and curious customers consume the spec anonymously.
 //
 // The spec is embedded at compile time and converted from YAML→JSON exactly

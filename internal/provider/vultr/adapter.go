@@ -30,14 +30,14 @@ const (
 	estimatedReadySeconds = 300
 
 	// defaultOSID is Vultr's numeric os_id for "Ubuntu 22.04 LTS x64"
-	// (live-verified in GET /v2/os, 2026-08-11). Vultr Cloud GPU deploys
+	// (from GET /v2/os). Vultr Cloud GPU deploys
 	// preconfigure the NVIDIA vGPU driver + licensing on their stock OS
 	// images, so a plain Ubuntu boot hands over a working GPU. Overridable
 	// per launch via ProvisionRequest.OSImage (numeric id or OS name).
 	defaultOSID = 1743
 )
 
-// Account-side supply caps (portal figures, 2026-08-18): Vultr enforces a
+// Account-side supply caps: Vultr enforces a
 // per-account instance-count limit and a monthly-fee limit consumed by the
 // DEPLOYED monthly LIST price of every instance on the account (a 2×A16 alone
 // eats $688/mo of it). Neither is queryable via the API — the portal is the
@@ -115,7 +115,7 @@ func (a *Adapter) ListAvailable(ctx context.Context) ([]provider.GPUOffering, er
 	// not filter on our label the way ListProvisioned does. An offering that
 	// would blow a cap never reaches the catalog, so the limit stays invisible
 	// to customers instead of surfacing as a failed launch. With both guards
-	// disabled (0/0 — the incident kill knob) the usage read is skipped
+	// disabled (0/0 — the operator kill knob) the usage read is skipped
 	// entirely, restoring pre-guard behavior: a flaky /instances endpoint must
 	// not keep redding polls the operator has explicitly un-guarded.
 	var instanceCount int
@@ -130,7 +130,7 @@ func (a *Adapter) ListAvailable(ctx context.Context) ([]provider.GPUOffering, er
 	}
 	if a.maxInstances > 0 && instanceCount >= a.maxInstances {
 		// Info, not Warn: at-cap is a legitimate steady state that can hold
-		// for days (the #548 per-cycle-warn lesson); the fields below keep it
+		// for days and a per-cycle Warn would only spam; the fields below keep it
 		// diagnosable without paging anyone.
 		slog.Info("vultr at account instance cap — suppressing all offerings",
 			slog.Int("account_instances", instanceCount),
@@ -176,8 +176,8 @@ func (a *Adapter) ListAvailable(ctx context.Context) ([]provider.GPUOffering, er
 				// locations list is deployable NOW, so emit the display-grade
 				// "at least one".
 				// A zero here is not neutral: the engine's candidate loop
-				// drops offerings with AvailableCount <= 0, which took vultr
-				// out of every placement (live-hit 2026-08-12).
+				// drops offerings with AvailableCount <= 0, which would take vultr
+				// out of every placement.
 				StockStatus:    "in_stock",
 				AvailableCount: 1,
 				UpstreamGPUID:  p.ID, // pin the exact plan the row advertised
@@ -237,7 +237,7 @@ func (a *Adapter) accountUsage(ctx context.Context, plans []plan) (int, float64,
 	}
 	if unknownPlans > 0 {
 		// Info, not Warn: a manual non-GPU VM parked on the account makes this
-		// a permanent condition — per-poll Warns would spam forever (#548).
+		// a permanent condition — per-poll Warns would spam forever.
 		slog.Info("vultr instances on plans outside the GPU catalog — counted toward the instance cap at $0 monthly",
 			slog.Int("unknown_plan_instances", unknownPlans),
 		)
@@ -326,7 +326,7 @@ func sshKeysCloudConfig(keys []string) string {
 // resolveOSID resolves ProvisionRequest.OSImage — the server-resolved boot
 // image (numeric Vultr os_id, or an OS display name matched case-insensitively
 // against GET /os) — falling back to the Ubuntu 22.04 default. OSImage is
-// never customer input (V5): the engine resolves it from the manifest.
+// never customer input: the engine resolves it from the manifest.
 func (a *Adapter) resolveOSID(ctx context.Context, osImage string) (int, error) {
 	osImage = strings.TrimSpace(osImage)
 	if osImage == "" {
@@ -388,7 +388,7 @@ func (a *Adapter) Provision(ctx context.Context, req provider.ProvisionRequest) 
 		return nil, fmt.Errorf("provision: %w", err)
 	}
 
-	// Env-tagged upstream name (e.g. "prod-gpu-<8hex>") so a reconciler in
+	// Env-tagged upstream name (e.g. "<env>-gpu-<8hex>") so a reconciler in
 	// another env sharing this account doesn't reap it as an orphan.
 	// req.InstanceID (bare) stays the callback/DB identity. The name doubles
 	// as the hostname — the instanceid grammar is hostname-safe.
@@ -406,7 +406,7 @@ func (a *Adapter) Provision(ctx context.Context, req provider.ProvisionRequest) 
 		Tags:            []string{"gpuai"},
 	}
 	if req.StartupScript != "" {
-		// Byte-identical bootstrap (D-04 — never re-render): Vultr decodes
+		// Byte-identical bootstrap (never re-render): Vultr decodes
 		// the base64 and hands it to cloud-init as-is.
 		create.UserData = base64.StdEncoding.EncodeToString([]byte(req.StartupScript))
 	} else if len(req.SSHPublicKeys) > 0 {
@@ -460,8 +460,8 @@ func realIP(ip string) string {
 // server_status is only meaningful while status == active: Vultr flips status
 // to "active" as soon as the VM record exists, then runs the install with
 // power_status still "stopped". Reading power_status alone therefore calls a
-// mid-install VM "stopping" — which is exactly the 2026-09-10 lifecycle red
-// (`creating@+0s -> stopping@+1m4s`, CI run 34484707350). So under active/
+// mid-install VM "stopping", and a lifecycle check then sees
+// `creating -> stopping` on a healthy boot. So under active/
 // resizing we consult server_status FIRST and only fall through to
 // power_status once the install is done ("ok") or was never reported ("none"/"").
 //
@@ -472,8 +472,8 @@ func realIP(ip string) string {
 // SUB-state maps to "creating": we will not flip a customer VM that may well be
 // running into a terminal state over a sub-state we simply do not recognise.
 // Both log at Warn. The Warn is per-call and GetStatus polls ~every 30s, so a
-// genuinely new enum value would be noisy — that noise IS the signal (#548's
-// lesson is about PERMANENT conditions; an unknown state is expected to be
+// genuinely new enum value would be noisy — that noise IS the signal (quiet
+// logging is for PERMANENT conditions; an unknown state is expected to be
 // rare-to-never).
 //
 // KNOWN LIMITATION — this does NOT make the launch breaker fire for Vultr's
@@ -577,9 +577,9 @@ var terminateLockedRetryInterval = 15 * time.Second
 // deleteInstanceRetryingLocked deletes an instance, RETRYING while Vultr refuses
 // because the instance is locked. Vultr rejects a destroy with "server is
 // currently locked" — as a 400, or as a 409 during an upstream incident — while
-// a freshly created instance is still settling. The old client-side ladder gave
-// up after ~7s, which is how the 2026-09-06 smoke instance survived its own
-// teardown and billed for 44h / ~$41. We retry on a steady interval until the
+// a freshly created instance is still settling. A short attempt ladder gives
+// up inside that window, and the instance survives its own teardown and
+// keeps billing. We retry on a steady interval until the
 // delete is accepted or the context deadline hits.
 //
 // Any other error returns immediately for the caller's handling (404 /
@@ -684,8 +684,8 @@ func (a *Adapter) ListProvisioned(ctx context.Context) ([]provider.ProvisionedIn
 // ListAllProvisioned returns EVERY instance on the account, unfiltered —
 // provider.RawLister. This is what lets the leak sweep see a smoke orphan
 // ("smoke-gpu-<epoch>-<rand>"), which ListProvisioned's instanceid.IsOurs filter
-// is designed to exclude and which therefore stayed invisible for 44h during the
-// 2026-09-06 leak. Read-only: callers apply their own selector before acting.
+// is designed to exclude and which would therefore stay invisible to it.
+// Read-only: callers apply their own selector before acting.
 // The filtered ListProvisioned above is unchanged and remains the reconciler's
 // destructive-path input.
 func (a *Adapter) ListAllProvisioned(ctx context.Context) ([]provider.ProvisionedInstance, error) {

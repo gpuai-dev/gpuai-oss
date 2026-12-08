@@ -13,9 +13,9 @@ import (
 	"github.com/gpuai-dev/gpuai-oss/internal/tunnel"
 )
 
-// Boot-stall detection + rescue reprovision (2026-08 marketplace stall fix).
+// Boot-stall detection + rescue reprovision.
 //
-// The 20-min marketplace-supplier boot stalls were characterized (2026-08-04) as host-specific
+// The 20-min marketplace-supplier boot stalls are host-specific
 // with two distinct modes, neither of which the flat provisioning budget
 // distinguishes from a healthy slow boot:
 //
@@ -27,7 +27,7 @@ import (
 //     the image over a pipe too thin to ever finish inside the budget.
 //
 // The policy is PROGRESS-AWARE, not speed-based: a 13-min image pull with
-// continuously advancing progress (InstanceStatus.BootDetail) succeeded live
+// continuously advancing progress (InstanceStatus.BootDetail) can succeed
 // and must never be killed. Only "no callback despite running for N minutes"
 // and "no pull progress for M minutes" are verdicts.
 //
@@ -42,7 +42,7 @@ import (
 // The stall WATCHDOG is gated on provider.BootRescueCapability (only adapters
 // that report boot progress declare it) and skipped for template deploys (their poll loop deliberately has no
 // watchdog — app image pulls can legitimately be slow). The rescue STATE and
-// attemptBootRescue itself are wider than the watchdog since GPU-108: they are
+// attemptBootRescue itself are wider than the watchdog since they are
 // armed for every non-reserved launch, because progressStatus's terminal
 // branch reuses them to fail over to another provider when the upstream
 // reports terminated/error pre-running (no judgment involved — the provider
@@ -200,7 +200,7 @@ func providerExcluded(excluded []string, name string) bool {
 }
 
 // rescueEventTypeRescued is the v87 instance_events type carrying the rescue
-// audit row. ADMIN-ONLY: its metadata names upstream providers/ids and carries
+// audit row. OPERATOR-ONLY: its metadata names upstream providers/ids and carries
 // wholesale costs, so db.ListInstanceEventsByOrg (the customer catch-up feed)
 // filters it out and nothing publishes it to SSE or the instance.* webhooks.
 const rescueEventTypeRescued = "rescued"
@@ -258,7 +258,7 @@ func rescueEventMetadata(verdict string, old *db.Instance, newProvider, newUpstr
 // bootRescue, so reserved-tier launches and any deployment that sets
 // PROVISION_BOOT_RESCUES=0 record no post-placement rows at all — meaning the
 // rescue kill-switch also turns off the telemetry that would explain why it was
-// thrown. Prod defaults the knob to 1 so this is dark today, but it is a real
+// thrown. The knob defaults to 1 so this is dark today, but it is a real
 // edge and the reason the package header calls this a WALK census rather than a
 // launch census. Closing it means threading a ledger context into
 // progressStatus independently of the rescue, which is a wider change than this
@@ -312,7 +312,7 @@ func (e *Engine) recordBootFailure(ctx context.Context, rescue *bootRescue, inst
 
 // attemptBootRescue executes one rescue: terminate the stalled upstream,
 // re-match fresh inventory with the stalled host excluded (marketplace asks
-// churn ~39%/3min — stale candidates are useless), re-run the candidate walk,
+// churn quickly — stale candidates are useless), re-run the candidate walk,
 // and re-bind the instance row to the replacement. On rescueLaunched the
 // returned provider + freshly re-read instance row replace the poll loop's
 // working set; the loop's budget timer is deliberately untouched so the
@@ -329,7 +329,7 @@ func (e *Engine) attemptBootRescue(ctx context.Context, instanceID string, inst 
 	)
 
 	// Stop the stalled upstream costing money BEFORE placing a replacement —
-	// same ordering rule as the timeout path (BLOCK-04 / SC-3).
+	// same ordering rule as the timeout path.
 	e.terminateStuckUpstream(prov, inst, instanceID, "boot-stall: failed to terminate stalled upstream")
 
 	// Never land the rescue back on the host that just proved itself broken.
@@ -375,14 +375,13 @@ func (e *Engine) attemptBootRescue(ctx context.Context, instanceID string, inst 
 	// launch carried an explicit max_price the walk enforces it as-is (the
 	// customer consented up to that cap); otherwise the persisted retail
 	// becomes the cap, so a replacement can only be same-priced or cheaper.
-	// A pricier-only market means the rescue fails — that is the pre-#484
-	// outcome, never a silent upcharge.
+	// A pricier-only market means the rescue fails, never a silent upcharge.
 	walk := rescue.walk
 	if walk.maxPricePerHour == nil && inst.PricePerHour > 0 {
 		ceiling := inst.PricePerHour
 		walk.maxPricePerHour = &ceiling
 	}
-	// The card price the customer saw at LAUNCH (GPU-78) gates that launch, not
+	// The card price the customer saw at LAUNCH gates that launch, not
 	// this recovery. The cap just installed already bounds what they pay, so a
 	// stale card price could only veto a rescue without changing a cent of the
 	// bill — trading a working instance for a dead one.
@@ -437,8 +436,8 @@ func (e *Engine) attemptBootRescue(ctx context.Context, instanceID string, inst 
 	// RAISE what the customer pays, and passing walk.maxPricePerHour here would
 	// be handing billedRetail a consent cap the customer never gave for this
 	// replacement. With nil, billedRetail can only keep the replacement's quoted
-	// retail or lower it to retail of the ask actually bought (GPU-78) — without
-	// which the overbilling this fixes would simply survive via rescues.
+	// retail or lower it to retail of the ask actually bought — otherwise a
+	// rescue could bill a quote that was never paid.
 	retailPricePerHour := e.billedRetail(rctx, newOffering.PricePerHour, newResult.CostPerHour, newProv.Name(), walk.effectiveDisk, nil)
 	upstreamPricePerHour := newResult.CostPerHour
 	if upstreamPricePerHour <= 0 && rescue.req.Tier != provider.TierReserved {
@@ -482,7 +481,7 @@ func (e *Engine) attemptBootRescue(ctx context.Context, instanceID string, inst 
 	// by construction: the rescue has already committed, the replacement is live
 	// and billing-safe, so a failed audit insert is logged and stepped over
 	// exactly like the terminated-event write in engine.go. Never published to
-	// SSE or the instance.* webhooks — the metadata is admin-only.
+	// SSE or the instance.* webhooks — the metadata is operator-only.
 	rescuedEvent := &db.InstanceEvent{
 		InstanceID: instanceID,
 		OrgID:      inst.OrgID,

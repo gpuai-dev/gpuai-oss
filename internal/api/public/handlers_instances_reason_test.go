@@ -10,8 +10,7 @@ import (
 // (db error_reason, written by SetInstanceError) must surface on the public
 // wire as status_reason, and stay absent for healthy instances. Pre-fix the
 // public shape had no reason field at all, so an errored launch was
-// indistinguishable from a mystery ("status_reason: null" UX gap,
-// 2026-08-04 boot-stall characterization).
+// indistinguishable from a mystery (a "status_reason: null" UX gap).
 func TestInstanceToPublic_StatusReason(t *testing.T) {
 	reason := "provisioning stalled: the instance started but never became reachable"
 	out := instanceToPublic(&db.Instance{InstanceID: "gpu-err00001", Status: "error", ErrorReason: &reason}, "", "", false)

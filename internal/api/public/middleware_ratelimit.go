@@ -12,7 +12,7 @@ import (
 	"github.com/redis/go-redis/v9"
 )
 
-// Default per-key rate limits (Q-4 lock from 18-CONTEXT.md / RESEARCH.md §9).
+// Default per-key rate limits.
 // 100 requests-per-second sustained, 200 burst — applied when an API key row
 // has rate_limit_rps / rate_limit_burst set to zero.
 const (
@@ -20,23 +20,23 @@ const (
 	DefaultRateLimitBurst = 200
 )
 
-// APIKey is the context value populated by Plan 18-08 ApiKeyAuthMiddleware.
+// APIKey is the context value populated by ApiKeyAuthMiddleware.
 // Defined here so the rate limiter compiles + tests independently; the auth
-// middleware (Wave 4) will populate the same shape via WithAPIKey, after
-// which Wave 5 handlers chain RateLimitMiddleware downstream of auth and
+// middleware populates it via WithAPIKey, after
+// which handlers chain RateLimitMiddleware downstream of auth and
 // inherit per-key rate limiting automatically.
 type APIKey struct {
 	APIKeyID string
 	OrgID    string
 	UserID   string
 	// Role is the key owner's DB role ('owner'/'admin'/'member'), resolved
-	// from users.role by the auth middlewares on every request (Phase 39,
-	// SEC-01: the DB — not any JWT — is authoritative on the API-key
-	// surface). Fail-closed: lookup errors yield "member". Plan 05's
+	// from users.role by the auth middlewares on every request (the DB —
+	// not any JWT — is authoritative on the API-key
+	// surface). Fail-closed: lookup errors yield "member". The
 	// member-scoped terminate builds its authorize() Principal from this
 	// field without a second lookup.
 	Role           string
-	Scopes         json.RawMessage // see Plan 18-08 for shape
+	Scopes         json.RawMessage // see ParseScopes for shape
 	RateLimitRPS   int
 	RateLimitBurst int
 }
@@ -47,7 +47,7 @@ type APIKey struct {
 type apiKeyCtxKey struct{}
 
 // WithAPIKey returns a child context carrying the supplied API key.
-// Used by both ApiKeyAuthMiddleware (Plan 18-08) and tests.
+// Used by both ApiKeyAuthMiddleware and tests.
 func WithAPIKey(ctx context.Context, k *APIKey) context.Context {
 	return context.WithValue(ctx, apiKeyCtxKey{}, k)
 }
@@ -93,7 +93,7 @@ func (rl *RateLimiter) effectiveLimits(ctx context.Context, key *APIKey) (int, i
 //   - retryAfter: time until the current second rolls over (only meaningful
 //     when allowed=false).
 //   - err: non-nil on Redis pipeline failure. Callers MUST fail-open
-//     (Pitfall 5: a Redis outage should not break customer traffic; matches
+//     (a Redis outage should not break customer traffic; matches
 //     the Stripe pattern of degrading gracefully when the rate-limit cache
 //     hiccups).
 //
@@ -122,12 +122,12 @@ func (rl *RateLimiter) Allow(ctx context.Context, keyID string, rps, burst int) 
 }
 
 // RateLimitMiddleware wraps a handler with per-key rate limiting.
-// Reads the APIKey from context (set by Plan 18-08 ApiKeyAuthMiddleware);
+// Reads the APIKey from context (set by ApiKeyAuthMiddleware);
 // when absent, passes through (the auth middleware would have rejected
 // unauthenticated requests before reaching here).
 //
 // Per-key rate_limit_rps / rate_limit_burst from the apikey row override
-// the defaults (Q-4 lock); zero or negative values fall back to
+// the defaults; zero or negative values fall back to
 // DefaultRateLimitRPS / DefaultRateLimitBurst.
 //
 // On Redis outage, fails OPEN with a structured Warn log + an unincremented
@@ -145,7 +145,7 @@ func (rl *RateLimiter) RateLimitMiddleware(next http.Handler) http.Handler {
 
 		allowed, retryAfter, err := rl.Allow(r.Context(), key.APIKeyID, rps, burst)
 		if err != nil {
-			// Fail-open + structured Warn (Pitfall 5).
+			// Fail-open + structured Warn.
 			slog.WarnContext(r.Context(), "rate limit redis error — failing open",
 				"api_key_id", key.APIKeyID,
 				"error", err.Error(),

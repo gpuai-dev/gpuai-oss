@@ -38,7 +38,7 @@ var (
 	shellInjectionChars = []string{"$(", "`", ";", "|", "&"}
 
 	// pinnedImageRefRegex constrains the certified-VM PinnedImageRef to a
-	// digest-pinned reference (T-63-02): a registry/repo path followed by a
+	// digest-pinned reference: a registry/repo path followed by a
 	// mandatory "@sha256:<64 hex>" digest. By construction it admits no shell
 	// metacharacters, so a manifest ref can never break out of the rendered
 	// `docker run` invocation. There is NO customer-supplied image on this path.
@@ -47,7 +47,7 @@ var (
 	// customerImageRefRegex is pinnedImageRefRegex widened to the imageref
 	// grammar's full charset (customer repos/tags may carry uppercase tags
 	// and underscores) — still digest-pinned, still shell-meta-free by
-	// construction (Phase 3).
+	// construction.
 	customerImageRefRegex = regexp.MustCompile(`^[a-zA-Z0-9._/:-]+@sha256:[a-f0-9]{64}$`)
 
 	// driverFloorRegex constrains DriverFloor to a dotted numeric version like
@@ -172,7 +172,7 @@ func ValidateBootstrapData(data BootstrapData) error {
 		errs = append(errs, "CallbackURL is required")
 	}
 
-	// TelemetryURL (TELEM-01) is OPTIONAL: empty => the recurring nvidia-smi
+	// TelemetryURL is OPTIONAL: empty => the recurring nvidia-smi
 	// sampler block renders nothing (raw bootstrap unchanged), so an absent URL
 	// must never fail validation. When present it is rendered into the bootstrap
 	// shell (a curl target), so scan it for shell-injection metacharacters the
@@ -187,7 +187,7 @@ func ValidateBootstrapData(data BootstrapData) error {
 		}
 	}
 
-	// CustomStartB64 (custom-images Phase 1) is echoed into `base64 -d`, so
+	// CustomStartB64 (custom-image launch) is echoed into `base64 -d`, so
 	// the only thing that must hold is that it IS pure base64 — decode it
 	// rather than pattern-match it. The decoded script was rendered
 	// server-side (provision.customStartB64) with per-argument quoting; the
@@ -199,7 +199,7 @@ func ValidateBootstrapData(data BootstrapData) error {
 		}
 	}
 
-	// Customer-image-on-VM fields (Phase 3). The ref is interpolated into the
+	// Customer-image-on-VM fields. The ref is interpolated into the
 	// bootstrap (a shell context), so it must satisfy the imageref grammar's
 	// charset AND carry the digest pin — the same posture PinnedImageRef gets,
 	// widened only to allow the registry/tag prefix a customer ref carries.
@@ -233,7 +233,7 @@ func ValidateBootstrapData(data BootstrapData) error {
 		}
 	}
 
-	// Phase 31 app-vhost fields. Only validated when an app port is requested;
+	// App-vhost fields. Only validated when an app port is requested;
 	// AppPort==0 means no template app, nothing app-specific to validate.
 	if data.AppPort != 0 {
 		if data.AppPort < 1 || data.AppPort > 65535 {
@@ -255,20 +255,20 @@ func ValidateBootstrapData(data BootstrapData) error {
 		errs = append(errs, "TerminalPort must differ from AppPort")
 	}
 
-	// Basic-auth creds (D6) guard BOTH vhost proxies (template app + web
+	// Basic-auth creds guard BOTH vhost proxies (template app + web
 	// console) and are rendered into frpc.toml -- scan for shell injection
-	// (defense-in-depth; the Plan 06 generator emits URL-safe base64).
+	// (defense-in-depth; the generator emits URL-safe base64).
 	if data.AppPort != 0 || data.TerminalPort != 0 {
 		for _, f := range []struct{ name, val string }{
 			{"AppBasicAuthUser", data.AppBasicAuthUser},
 			{"AppBasicAuthPass", data.AppBasicAuthPass},
 		} {
-			// MD-04: a vhost-proxied surface is NEVER exposed unauthenticated
-			// (D6). Require both creds non-empty at the render boundary -- not
+			// A vhost-proxied surface is NEVER exposed unauthenticated.
+			// Require both creds non-empty at the render boundary -- not
 			// just by upstream caller convention -- because frp treats an empty
 			// httpPassword as "no auth required", which would publicly expose
-			// the app or a root shell (the exact S1 "RCE-as-a-service" surface
-			// D6 was added to close).
+			// the app or a root shell (an "RCE-as-a-service" surface
+			// this guard exists to close).
 			if f.val == "" {
 				errs = append(errs, f.name+" is required when AppPort or TerminalPort is set")
 				continue
@@ -282,14 +282,14 @@ func ValidateBootstrapData(data BootstrapData) error {
 		}
 	}
 
-	// Phase 63 Docker-normalization fields. These are server-derived class
+	// Docker-normalization fields. These are server-derived class
 	// attributes / server-controlled manifest values (never customer input), but
 	// they render into the bootstrap shell, so guard them at the render boundary.
 	//
-	// A certified VM MUST carry a valid digest-pinned image ref (T-63-02) — the
+	// A certified VM MUST carry a valid digest-pinned image ref — the
 	// docker-run block would otherwise render an empty/mutable image. The regex
 	// admits no shell metacharacters, so an injected "$(...)" ref is rejected
-	// here rather than reaching `docker run` (T-63-06).
+	// here rather than reaching `docker run`.
 	if data.CertifiedImage {
 		if data.PinnedImageRef == "" {
 			errs = append(errs, "PinnedImageRef is required when CertifiedImage is set")

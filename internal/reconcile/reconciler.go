@@ -7,7 +7,7 @@
 //
 //  1. ORPHAN — upstream alive, no live DB row. Cause: provision succeeded
 //     upstream but our DB write failed, or DB row was already marked
-//     terminated even though Terminate hit the wrong region (Pitfall 10).
+//     terminated even though Terminate hit the wrong region.
 //     Action: terminate the upstream resource directly.
 //
 //  2. GHOST — DB says running/starting/stopping, upstream gone or errored.
@@ -80,10 +80,10 @@ type Deps struct {
 	RecentTermWindow time.Duration
 	DryRun           bool
 	// GhostDryRun keeps the GHOST pass log-only INDEPENDENTLY of the global
-	// DryRun (D-04 / BLOCK-01b). When true, ORPHAN + STUCK-TERMINATE still
+	// DryRun. When true, ORPHAN + STUCK-TERMINATE still
 	// enforce (gated on DryRun alone) but GHOST never terminates — deferring
-	// to the wired health monitor so the two cannot double-act (Pitfall 2).
-	// Exception (GPU-41): `error`-status ghosts are enforced after
+	// to the wired health monitor so the two cannot double-act.
+	// Exception: `error`-status ghosts are enforced after
 	// errorGhostFinalizeGrace even when this is true — the health monitor
 	// never scans error rows, so the double-act concern cannot apply and
 	// deferring would leave them un-finalized forever.
@@ -99,14 +99,14 @@ type Reconciler struct {
 	interval         time.Duration
 	recentTermWindow time.Duration
 	dryRun           bool
-	// ghostDryRun suppresses GHOST termination even when dryRun is false
-	// (D-04), except for aged `error` rows (GPU-41). See Deps.GhostDryRun.
+	// ghostDryRun suppresses GHOST termination even when dryRun is false,
+	// except for aged `error` rows. See Deps.GhostDryRun.
 	ghostDryRun bool
 
 	// snapMu guards snap — the last-pass StatsSnapshot read cross-goroutine by
-	// the internal /admin reconcile panel (RECON-01). RunOnce runs on the
+	// operator tooling. RunOnce runs on the
 	// background ticker goroutine; Snapshot() is called from an HTTP handler
-	// goroutine, so the read/write of snap must be synchronized (threat T-46-07).
+	// goroutine, so the read/write of snap must be synchronized.
 	snapMu sync.RWMutex
 	// snap is the most recent RunOnce result, exposed read-only via Snapshot().
 	// Zero value until the first RunOnce completes.
@@ -121,12 +121,12 @@ type Reconciler struct {
 	stuckStreak map[string]int
 }
 
-// StatsSnapshot is a read-only point-in-time view of the reconciler's last pass
-// (RECON-01). It mirrors the local reconcileStats counters plus the tick-complete
+// StatsSnapshot is a read-only point-in-time view of the reconciler's last pass.
+// It mirrors the local reconcileStats counters plus the tick-complete
 // log line's elapsed / rows_examined / dry_run fields. Populated by RunOnce and
-// served verbatim to the internal /admin reconcile panel via Snapshot().
+// served verbatim to operator tooling via Snapshot().
 //
-// This is a READ-ONLY addition (L-03): nothing here changes the reconciler's
+// This is a READ-ONLY addition: nothing here changes the reconciler's
 // action path (orphan/ghost/stuck termination). It is observability only.
 type StatsSnapshot struct {
 	LastRunAt    time.Time     `json:"last_run_at"`
@@ -161,7 +161,7 @@ const (
 
 	// errorGhostFinalizeGrace is how long a GHOST row already in `error` keeps
 	// its customer-visible error card before the reconciler finalizes it to
-	// terminated (GPU-41). Error rows are the one GHOST class no other
+	// terminated. Error rows are the one GHOST class no other
 	// component ever finalizes — the health monitor scans running/booting only
 	// — so without enforcement here a reaped deploy sits in `error` until a
 	// human deletes it. The grace keeps the dashboard's red error card (with
@@ -173,8 +173,8 @@ const (
 	// waits before the reconciler finalizes it. Like `error` rows, NOTHING else
 	// ever finalizes them — the health monitor scans running/booting only, and
 	// STUCK-STOPPING handles the opposite case (upstream still ALIVE past the
-	// grace). A `stopping` row whose upstream is already GONE therefore fell
-	// between the two and billed the customer forever.
+	// grace). A `stopping` row whose upstream is already GONE would otherwise fall
+	// between the two and bill the customer forever.
 	//
 	// It is far shorter than the error grace because the tradeoffs invert. The
 	// error grace exists to keep a customer-visible error card up long enough
@@ -187,7 +187,7 @@ const (
 
 	// adminTerminatingClaimWindow mirrors db.AdminTerminatingClaimWindow so the
 	// in-loop defense-in-depth skip uses the SAME 15-minute window as the DB
-	// predicate (RECON-03) — one source of truth, no duplicated magic literal.
+	// predicate — one source of truth, no duplicated magic literal.
 	adminTerminatingClaimWindow = db.AdminTerminatingClaimWindow
 
 	// stuckRepeatTicks is how many CONSECUTIVE passes an instance may be stuck
@@ -202,7 +202,7 @@ const (
 // force-terminate claim (instances.admin_terminating_at set within `window`).
 // A nil claim or a claim older than `window` returns false so a crashed
 // force-terminate self-heals instead of pinning the instance out of
-// reconciliation forever (RECON-03 / T-48-12).
+// reconciliation forever.
 func isAdminClaimed(inst *db.Instance, window time.Duration) bool {
 	if inst.AdminTerminatingAt == nil {
 		return false
@@ -260,7 +260,7 @@ func (r *Reconciler) Start(ctx context.Context) {
 }
 
 // RunOnce performs a single reconciliation pass. Exported so tests and
-// the eventual /admin/reconcile-now endpoint can trigger it.
+// operator tooling can trigger it.
 func (r *Reconciler) RunOnce(ctx context.Context) {
 	start := time.Now()
 	rows, err := r.db.ListReconcilableInstances(ctx, r.recentTermWindow)
@@ -275,10 +275,10 @@ func (r *Reconciler) RunOnce(ctx context.Context) {
 	byUpstream := make(map[string]map[string]dbRowRef) // provider → upstream_id → row
 	for i := range rows {
 		inst := rows[i]
-		// Defense-in-depth (RECON-03): the DB predicate in
+		// Defense-in-depth: the DB predicate in
 		// ListReconcilableInstances already filters freshly-claimed rows, but if
 		// a claim leaks through (e.g. set between the query and now) skip it so a
-		// concurrent admin force-terminate is never misclassified (Pitfall 2).
+		// concurrent admin force-terminate is never misclassified.
 		if isAdminClaimed(&inst, adminTerminatingClaimWindow) {
 			continue
 		}
@@ -317,7 +317,7 @@ func (r *Reconciler) RunOnce(ctx context.Context) {
 		slog.Bool("dry_run", r.dryRun),
 	)
 
-	// Read-only snapshot for the /admin reconcile panel (RECON-01 / L-03). This
+	// Read-only snapshot for operator tooling. This
 	// is the ONLY addition to RunOnce — it records what the pass already
 	// computed and logged; it takes no action and is written AFTER all action
 	// passes have completed.
@@ -367,10 +367,10 @@ func (r *Reconciler) setSnapshot(s StatsSnapshot) {
 	r.snap = s
 }
 
-// Snapshot returns the most recent RunOnce result for the internal /admin
-// reconcile panel (RECON-01). Returns a zero-value StatsSnapshot (LastRunAt
+// Snapshot returns the most recent RunOnce result for operator tooling.
+// Returns a zero-value StatsSnapshot (LastRunAt
 // is the zero time) before the first pass completes. Read-only — it never
-// triggers a pass or mutates any state (L-03).
+// triggers a pass or mutates any state.
 func (r *Reconciler) Snapshot() StatsSnapshot {
 	r.snapMu.RLock()
 	defer r.snapMu.RUnlock()
@@ -481,7 +481,7 @@ func (r *Reconciler) detectOrphans(ctx context.Context, byUpstream map[string]ma
 				// that gap — or whose row was snapshotted before its upstream_id was
 				// written — appears here with no matching row even though a live row
 				// now exists. Terminating it kills a just-provisioned customer instance
-				// (seen in production: an instance reaped ~4s after provision).
+				// (the reap can land seconds after provision).
 				// Re-read the row fresh before acting; only a definitive "no row" is an
 				// orphan. Any other state (live row, or an unconfirmable DB error) means
 				// we must NOT terminate — a real leak costs minutes, a wrong terminate
@@ -523,7 +523,7 @@ func (r *Reconciler) detectGhostsAndStuck(ctx context.Context, rows []db.Instanc
 		inst := rows[i]
 		// Skip instances under an active admin force-terminate claim — the
 		// force-terminate already owns this row; acting here would race it and
-		// risk a ghost/double-terminate misclassification (RECON-03 / Pitfall 2).
+		// risk a ghost/double-terminate misclassification.
 		if isAdminClaimed(&inst, adminTerminatingClaimWindow) {
 			continue
 		}
@@ -577,11 +577,11 @@ func (r *Reconciler) checkActiveRow(ctx context.Context, inst *db.Instance, stat
 		return
 	}
 
-	// Stuck-error: DB says error but upstream is still alive — the state the
-	// production leak (an upstream left running for 13h) sat in. The engine parks a
+	// Stuck-error: DB says error but upstream is still alive — the state a
+	// leaked upstream sits in. The engine parks a
 	// row in `error` when its provider Terminate ultimately fails (or a
-	// provision dies after the upstream exists); before this class no loop
-	// owned that state, so the upstream billed US indefinitely. Re-drive the
+	// provision dies after the upstream exists); without this class no loop
+	// owns that state, so the upstream bills US indefinitely. Re-drive the
 	// FULL engine terminate path (error→stopping is a legal transition,
 	// state.go): on success the engine marks the row terminated + closes
 	// billing; on provider failure it returns to `error` and we retry next
@@ -714,8 +714,8 @@ func (r *Reconciler) actOnGhost(ctx context.Context, inst *db.Instance, reason s
 		return false
 	}
 	if grace, enforced := ghostFinalizeGrace(inst.Status); enforced {
-		// GPU-41 + the `stopping` extension: these statuses are enforced past
-		// their grace window even under ghostDryRun. The D-04 deferral exists
+		// `error` and `stopping` rows: these statuses are enforced past
+		// their grace window even under ghostDryRun. The ghostDryRun deferral exists
 		// so the reconciler and the health monitor cannot double-act on the
 		// same disappeared upstream — but the monitor scans running/booting
 		// ONLY (db.ListActiveInstances), so for these statuses there is no
@@ -726,10 +726,10 @@ func (r *Reconciler) actOnGhost(ctx context.Context, inst *db.Instance, reason s
 			return false
 		}
 	} else if r.ghostDryRun {
-		// D-04 / BLOCK-01b: non-error GHOSTs stay dry-run even in enforce
+		// Non-error GHOSTs stay dry-run even in enforce
 		// mode, deferring to the wired health monitor (health/monitor.go:
 		// 129-150) so the two can't double-act on the same disappeared
-		// upstream (Pitfall 2).
+		// upstream.
 		return false
 	}
 	if r.terminator == nil {
@@ -749,7 +749,7 @@ func (r *Reconciler) actOnGhost(ctx context.Context, inst *db.Instance, reason s
 //
 // The rule is one question: does any OTHER component ever finalize this status?
 // The health monitor scans `running`/`booting` only (db.ListActiveInstances),
-// so those defer to it (D-04, no double-act). Every status below is one the
+// so those defer to it (no double-act). Every status below is one the
 // monitor never sees and nothing else finalizes, so the reconciler is the only
 // component that can end them — and if it declines, the row's billing session
 // stays open indefinitely.
@@ -772,7 +772,7 @@ func ghostFinalizeGrace(status string) (time.Duration, bool) {
 // so a success also transitions the row to terminated + closes billing —
 // a bare upstream re-fire leaves the row parked in `stopping` forever, because
 // the health monitor only scans running/booting rows and the GHOST class is
-// log-only (D-04). Falls back to a bare upstream Terminate when no Terminator
+// log-only. Falls back to a bare upstream Terminate when no Terminator
 // is wired (defensive; production always wires one).
 func (r *Reconciler) actOnStuckLocal(ctx context.Context, prov provider.Provider, inst *db.Instance, upstreamStatus string) {
 	r.logger.Warn("reconciler: STUCK-STOPPING detected",
@@ -809,8 +809,8 @@ func (r *Reconciler) actOnStuckLocal(ctx context.Context, prov provider.Provider
 // terminate + verification and, on success, marks the row terminated and
 // closes billing; on failure the row returns to `error` and the next 5-min
 // tick retries — indefinitely, until the upstream is confirmed gone. This is
-// the continuous-retry loop a production leak (13h at
-// ~$11/hr) was missing.
+// the continuous-retry loop that keeps a leaked upstream from running on
+// unnoticed.
 func (r *Reconciler) actOnStuckError(ctx context.Context, inst *db.Instance, upstreamStatus string) {
 	errorReason := ""
 	if inst.ErrorReason != nil {

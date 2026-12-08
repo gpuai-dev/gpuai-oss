@@ -139,7 +139,7 @@ func (c *Cache) GetOfferings(ctx context.Context) ([]AvailableOffering, error) {
 }
 
 // Read is the canonical read entry-point used by public-API handlers
-// (Plan 18-12 onward). Delegates to GetOfferings — kept as an alias because
+// (onward). Delegates to GetOfferings — kept as an alias because
 // callers in internal/api/public refer to this method name in their plan
 // contracts. Returning nil offerings without an error preserves the
 // "no data cached yet" semantics; callers treat that as an empty catalog
@@ -151,8 +151,8 @@ func (c *Cache) Read(ctx context.Context) ([]AvailableOffering, error) {
 // KnownGPUModels returns the set of gpu_type values currently present in the
 // offerings cache — identical to the set GET /v1/gpu-types surfaces (both read
 // the same snapshot via Read). The instance-create handlers use it to reject an
-// unknown gpu_type synchronously (issue #99) instead of accepting it with a 202
-// that fails ~7s later in the async provision path with the misleading
+// unknown gpu_type synchronously instead of accepting it with a 202
+// that fails seconds later in the async provision path with the misleading
 // "no suitable provider available".
 //
 // A genuinely-offered gpu_type that is merely sold out stays in the set — the

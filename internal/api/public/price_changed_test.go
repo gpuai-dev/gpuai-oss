@@ -45,7 +45,7 @@ func TestMapEngineError_PriceChanged(t *testing.T) {
 			want: "operation_failed",
 		},
 		{
-			// The engine's template-VRAM backstop (GPU-87): static floor vs
+			// The engine's template-VRAM backstop: static floor vs
 			// static VRAM, so a retry can never fix it — the async path must
 			// carry the stable code, not "retryable" operation_failed.
 			name: "template VRAM shortfall is not retryable",

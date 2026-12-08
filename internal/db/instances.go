@@ -51,13 +51,13 @@ type Instance struct {
 	ReadyAt              *time.Time
 	TerminatedAt         *time.Time
 	// ReservationCapacityID is the FK to reservation_capacity(capacity_id) for
-	// reserved-tier instances; NULL for on-demand / spot. Schema v18 (Plan
-	// 30-01). Reserved capacity is not part of GPU.ai Open Source, so this is
+	// reserved-tier instances; NULL for on-demand / spot. Schema v18.
+	// Reserved capacity is not part of GPU.ai Open Source, so this is
 	// always NULL; the column is kept for schema compatibility.
 	ReservationCapacityID *string
 
 	// ReservationContractID is the parent contract_id resolved via JOIN
-	// through reservation_capacity at read time (Plan 30-06). NOT a column
+	// through reservation_capacity at read time. NOT a column
 	// on the instances table itself — populated only by the SELECT paths
 	// that include the JOIN (ListInstances + ListInstancesWithOwner). The
 	// single-row reads (GetInstance / GetInstanceForOrg) leave this nil
@@ -66,20 +66,20 @@ type Instance struct {
 	ReservationContractID *string
 
 	// CleanupStatus tracks the post-terminate SSH teardown outcome for
-	// supplier-bound instances (Phase 30.1, migration v19). NULL for
-	// on-demand and Phase-30 reserved-auto instances — they leave this
+	// supplier-bound instances (migration v19). NULL for
+	// on-demand and reserved-auto instances — they leave this
 	// column unset forever. For supplier-bound instances:
 	//   'done'    -- SSH teardown of frpc-<id>.service + authorized_keys.d/<id>
 	//                succeeded; reservation_capacity slot has been released.
 	//   'pending' -- SSH teardown failed; the slot is HELD until the cleanup
-	//                retry succeeds (Plan 30.1-05 `gpuctl supplier-node
+	//                retry succeeds (`gpuctl supplier-node
 	//                cleanup <instance_id>`).
 	CleanupStatus *string
 
-	// TemplateID is the deployable-template id for template deploys (Phase 31,
-	// schema v20); NULL for on-demand/spot. Plain TEXT — straight *string scan,
-	// no ::TEXT cast. Set by the template deploy path (Plan 07); the app-ready
-	// gate (Plan 08) keys off non-NULL to defer the booting->running flip.
+	// TemplateID is the deployable-template id for template deploys (schema
+	// v20); NULL for on-demand/spot. Plain TEXT — straight *string scan,
+	// no::TEXT cast. Set by the template deploy path; the app-ready
+	// gate keys off non-NULL to defer the booting->running flip.
 	TemplateID *string
 
 	// DiskGB is the instance filesystem size, in GB, that the platform actually
@@ -90,7 +90,7 @@ type Instance struct {
 	// can hold us to. NULL for every row that predates the column.
 	DiskGB *int
 	// AppAuthUser / AppAuthPass are the per-deploy app basic-auth credential
-	// (schema v74, revising D6 surface-once): persisted so the org-scoped
+	// (schema v74): persisted so the org-scoped
 	// instance reads can re-surface the app URL login for the instance's
 	// lifetime — same trust boundary as internal_token above. NULL for raw
 	// (no-app-port) instances and for template deploys created before v74.
@@ -107,19 +107,19 @@ type Instance struct {
 
 	// LastReachableAt is the last time the platform confirmed this instance's
 	// SSH path end-to-end — TCP connect to the FRP gateway's remote port plus a
-	// valid SSH banner (schema v80, GPU-49). Written ONLY by the health
+	// valid SSH banner (schema v80). Written ONLY by the health
 	// monitor's tunnel probe; nothing else may set it, because its whole value
 	// is that it means "verified", not "we assume so". NULL = never probed:
 	// every row predating v80, plus instances with no FRP tunnel.
 	//
 	// A frozen value on a still-"running" instance is the signature of the
-	// incident this column exists for — sshd or frpc died while the provider's
+	// failure this column exists for — sshd or frpc died while the provider's
 	// status API kept reporting healthy.
 	LastReachableAt *time.Time
 
 	// UnreachableSince is T0 of the instance's CURRENT confirmed tunnel outage
 	// — the first failed probe of the run that crossed the confirmation
-	// threshold (schema v88, GPU-77). NULL means reachable, never probed, or a
+	// threshold (schema v88). NULL means reachable, never probed, or a
 	// row predating v88; NULL is the overwhelmingly common case.
 	//
 	// Two things read it, and both are why it is durable rather than living
@@ -138,11 +138,11 @@ type Instance struct {
 	UnreachableSince *time.Time
 
 	// Image is the CANONICAL customer-supplied image reference this instance
-	// was launched with (schema v89, custom-images Phase 1) — normalized and
+	// was launched with (schema v89) — normalized and
 	// digest-pinned by the create handler's pre-flight, e.g.
 	// "ghcr.io/acme/trainer:v1@sha256:…". NULL for every other launch class
 	// (raw, template, certified, raw_vm); template/certified images stay
-	// server-internal (TMPL-13), this column only ever holds a string the
+	// server-internal, this column only ever holds a string the
 	// customer themselves sent.
 	Image *string
 
@@ -154,15 +154,15 @@ type Instance struct {
 	AppPort *int
 
 	// AutoTerminateHours is the customer's per-instance runtime bound, in
-	// hours, exactly as sent at launch (schema v92, GPU-60). NULL = never,
+	// hours, exactly as sent at launch (schema v92). NULL = never,
 	// which is every row predating the column and every launch that omits the
 	// field. Purely a record of the REQUEST — enforcement reads
 	// AutoTerminateAt below — so it survives the sweep and keeps answering
 	// "what did this launch ask for?" on a read after the fact.
 	AutoTerminateHours *int
 
-	// AutoTerminateAt is the absolute DEADLINE the sweep enforces (schema v92,
-	// GPU-60): set once, at the running transition (SetInstanceRunning), to
+	// AutoTerminateAt is the absolute DEADLINE the sweep enforces (schema
+	// v92): set once, at the running transition (SetInstanceRunning), to
 	// ready_at + AutoTerminateHours. Computed there rather than at create time
 	// because "N hours" means N hours of USABLE runtime — a slow-boot
 	// provisioning window the customer is not billed for must not eat into it.
@@ -174,9 +174,9 @@ type Instance struct {
 	AutoTerminateAt *time.Time
 
 	// AdminTerminatingAt is the admin force-terminate "claim" marker (schema
-	// v40, RECON-03). When an admin force-terminate calls engine.Terminate it
+	// v40). When an admin force-terminate calls engine.Terminate it
 	// first stamps this column so a concurrent reconciler tick skips the
-	// in-flight instance instead of misclassifying it (Pitfall 2). NULL for
+	// in-flight instance instead of misclassifying it. NULL for
 	// every instance not under an active force-terminate.
 	//
 	// This field is NOT part of the shared instanceColumns positional scan —
@@ -232,12 +232,12 @@ func scanInstance(row pgx.Row) (*Instance, error) {
 
 // CreateInstance inserts a new instance record into the database.
 // reservation_capacity_id ($26) is nil for on-demand / spot tiers; the engine
-// (Plan 30-03) populates it for the reserved branch from the AllocateSlot
-// result. cleanup_status ($27) is nil for on-demand and Phase-30 reserved
-// instances; only the supplier-direct terminate path (Phase 30.1-05) writes
+// populates it for the reserved branch from the AllocateSlot
+// result. cleanup_status ($27) is nil for on-demand and reserved
+// instances; only the supplier-direct terminate path writes
 // it. template_id ($28) is nil for raw on-demand/spot; the template deploy
-// path (Plan 31-07) sets it from the validated catalog id so reads can derive
-// app_url and the app-ready gate (Plan 08) can defer the booting->running flip.
+// path sets it from the validated catalog id so reads can derive
+// app_url and the app-ready gate can defer the booting->running flip.
 // disk_gb ($29) is nil unless the winning provider honors a configured disk
 // size (schema v70) — see the Instance.DiskGB doc for the NULL semantics.
 // auto_terminate_hours ($35) is nil unless the customer bounded this
@@ -295,7 +295,7 @@ func (p *Pool) GetInstance(ctx context.Context, instanceID string) (*Instance, e
 }
 
 // GetInstanceForOrg retrieves an instance scoped to a specific organization.
-// This enforces organization isolation at the query level (AUTH-03).
+// This enforces organization isolation at the query level.
 func (p *Pool) GetInstanceForOrg(ctx context.Context, instanceID, orgID string) (*Instance, error) {
 	row := p.pool.QueryRow(ctx,
 		`SELECT `+instanceColumns+` FROM instances WHERE instance_id = $1 AND org_id = $2`,
@@ -448,11 +448,11 @@ func (p *Pool) ListActiveInstances(ctx context.Context) ([]Instance, error) {
 
 // AdminTerminatingClaimWindow is how long an admin force-terminate "claim"
 // (instances.admin_terminating_at) suppresses the reconciler from acting on the
-// in-flight instance (RECON-03 / D-04). It is deliberately longer than the
+// in-flight instance. It is deliberately longer than the
 // 5-minute reconciler tick so a single in-flight force-terminate is reliably
 // skipped across a tick boundary, yet short enough that a crashed force-
 // terminate self-heals within a few ticks instead of pinning the instance out
-// of reconciliation forever (T-48-12). Exported so the reconciler package
+// of reconciliation forever. Exported so the reconciler package
 // shares the one window definition rather than duplicating a magic literal.
 const AdminTerminatingClaimWindow = 15 * time.Minute
 
@@ -463,7 +463,7 @@ const AdminTerminatingClaimWindow = 15 * time.Minute
 //
 // Rows under an active admin force-terminate claim are excluded: a row whose
 // admin_terminating_at is within AdminTerminatingClaimWindow is filtered out so
-// a concurrent force-terminate is not misclassified as drift (RECON-03). A
+// a concurrent force-terminate is not misclassified as drift. A
 // claim older than the window IS returned (stale-claim self-heal).
 //
 // Returned rows are unordered. `recentWindow == 0` includes only
@@ -509,7 +509,7 @@ func (p *Pool) ListReconcilableInstances(ctx context.Context, recentWindow time.
 
 // ListStuckProvisions returns instances stuck in a pre-ready state
 // (creating/provisioning/booting) whose created_at is older than cutoff —
-// candidates for the durable reaper (AUDIT-05-001/002). The in-memory
+// candidates for the durable reaper. The in-memory
 // progressStatus watchdog reaps non-template instances at their own boot
 // budget; this backstops the cases no watchdog covers: template deploys (which
 // get no watchdog) and any provision orphaned by a process restart.
@@ -548,7 +548,7 @@ func (p *Pool) ListStuckProvisions(ctx context.Context, cutoff time.Time) ([]Ins
 }
 
 // ListInstancesDueForAutoTerminate returns every RUNNING instance whose
-// per-instance runtime bound has elapsed (schema v92, GPU-60) — the candidate
+// per-instance runtime bound has elapsed (schema v92) — the candidate
 // set for the engine's auto-terminate sweep.
 //
 // Deliberately narrow, in three ways:
@@ -611,7 +611,7 @@ func (p *Pool) ListInstancesDueForAutoTerminate(ctx context.Context, now time.Ti
 }
 
 // ClaimInstanceAutoTerminate atomically claims a due instance for the
-// auto-terminate sweep, returning whether THIS caller won (schema v92, GPU-60).
+// auto-terminate sweep, returning whether THIS caller won (schema v92).
 //
 // The claim IS the clearing of auto_terminate_at: the same predicate that made
 // the row due is re-asserted inside the UPDATE, so exactly one caller can ever
@@ -644,7 +644,7 @@ func (p *Pool) ClaimInstanceAutoTerminate(ctx context.Context, instanceID string
 }
 
 // RearmInstanceAutoTerminate puts a spent auto-terminate claim back (schema
-// v92, GPU-60): it restores the deadline the sweep cleared, so the next tick
+// v92): it restores the deadline the sweep cleared, so the next tick
 // re-selects the instance and tries again.
 //
 // It exists because the claim is spent BEFORE any durable outcome. The sweep
@@ -681,8 +681,8 @@ func (p *Pool) RearmInstanceAutoTerminate(ctx context.Context, instanceID string
 }
 
 // UpdateInstanceLastReachable stamps instances.last_reachable_at after the
-// health monitor's tunnel probe confirms the SSH path end-to-end (schema v80,
-// GPU-49). Called on every successful probe, so this is a hot-ish write — one
+// health monitor's tunnel probe confirms the SSH path end-to-end (schema
+// v80). Called on every successful probe, so this is a hot-ish write — one
 // UPDATE per running instance per monitor tick.
 //
 // Deliberately does NOT touch updated_at: that column drives the customer-facing
@@ -702,7 +702,7 @@ func (p *Pool) UpdateInstanceLastReachable(ctx context.Context, instanceID strin
 }
 
 // SetInstanceUnreachableSince stamps instances.unreachable_since with T0 of a
-// newly CONFIRMED tunnel outage (schema v88, GPU-77) — the first failed probe
+// newly CONFIRMED tunnel outage (schema v88) — the first failed probe
 // of the run that crossed the confirmation threshold, not the probe that
 // crossed it.
 //
@@ -728,7 +728,7 @@ func (p *Pool) SetInstanceUnreachableSince(ctx context.Context, instanceID strin
 }
 
 // ClearInstanceUnreachableSince returns an instance to "reachable" after a
-// successful probe (schema v88, GPU-77): the customer-facing status reverts
+// successful probe (schema v88): the customer-facing status reverts
 // from "unreachable" to "running", and the next outage gets a fresh T0.
 //
 // Callers must credit the closing window BEFORE clearing — the flag is the
@@ -775,7 +775,7 @@ func (p *Pool) UpdateInstanceStatus(ctx context.Context, instanceID, fromStatus,
 // and the instance got stuck in "starting" forever even though SSH was
 // already working.
 //
-// The per-instance runtime bound (schema v92, GPU-60) is armed HERE and only
+// The per-instance runtime bound (schema v92) is armed HERE and only
 // here: auto_terminate_at becomes NOW() + auto_terminate_hours for a row that
 // asked for one, and stays NULL for every row that did not. This is the one
 // statement in the codebase that both knows the instance just became usable and
@@ -887,7 +887,7 @@ func (p *Pool) SetInstanceSSHPort(ctx context.Context, instanceID string, port i
 
 // TerminateInstance atomically terminates an instance, setting billing_end and
 // terminated_at timestamps. Returns false if the instance is already in a terminal
-// state (idempotent). Uses NOT IN for idempotent termination (INST-06).
+// state (idempotent). Uses NOT IN for idempotent termination.
 func (p *Pool) TerminateInstance(ctx context.Context, instanceID string) (bool, error) {
 	tag, err := p.pool.Exec(ctx,
 		`UPDATE instances SET status = 'terminated', terminated_at = NOW(), billing_end = NOW(), updated_at = NOW()
@@ -910,7 +910,7 @@ func (p *Pool) UpdateInstanceName(ctx context.Context, instanceID, orgID string,
 
 // SetInstanceError sets an instance to error state with a human-readable reason.
 //
-// Guarded for idempotency (GPU-45): the update only lands when the row is not
+// Guarded for idempotency: the update only lands when the row is not
 // already closed out —
 //
 //   - a live (non-error, non-terminated) row flips to error and records the

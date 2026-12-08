@@ -166,7 +166,7 @@ func TestConfigurableDiskExcludesGeneric(t *testing.T) {
 }
 
 // TestCommunityTier pins the community-tier classification contract: like
-// InstantBoot, it is a name-keyed provider ATTRIBUTE (opt-in per D-03), true
+// InstantBoot, it is a name-keyed provider ATTRIBUTE (opt-in), true
 // ONLY for the "community" provider and false for every datacenter provider
 // (and the empty name). It must never key off anything but Provider.Name().
 func TestCommunityTier(t *testing.T) {
@@ -188,10 +188,10 @@ func TestCommunityTier(t *testing.T) {
 	}
 }
 
-// TestDeploymentType pins the Phase 63 deployment-class contract: VM providers
+// TestDeploymentType pins the deployment-class contract: VM providers
 // we bootstrap ourselves classify "vm"; container-native providers (and
 // unknown/empty names, which default container so a forgotten entry never
-// triggers a bogus nested docker-run, Pitfall 1) classify "container".
+// triggers a bogus nested docker-run) classify "container".
 func TestDeploymentType(t *testing.T) {
 	registerFixtureTraits(t, "vmco", Traits{SlowBoot: true, VM: true})
 	registerFixtureTraits(t, "podco", Traits{})
@@ -214,8 +214,8 @@ func TestDeploymentType(t *testing.T) {
 	}
 }
 
-// TestCertifiedImage pins the Phase 63 certified-image capability contract: an
-// adapter that opts out with NonNormalizable classifies false (D-63-02); every
+// TestCertifiedImage pins the certified-image capability contract: an
+// adapter that opts out with NonNormalizable classifies false; every
 // other provider, including unknown names, classifies true.
 func TestCertifiedImage(t *testing.T) {
 	registerFixtureTraits(t, "fixedimageco", Traits{NonNormalizable: true})
@@ -223,7 +223,7 @@ func TestCertifiedImage(t *testing.T) {
 		provider string
 		want     bool
 	}{
-		{"fixedimageco", false}, // D-63-02: cannot take the GPU.ai Certified Image
+		{"fixedimageco", false}, // cannot take the GPU.ai Certified Image
 		{"vultr", true},
 		{"generic", true},
 		{"some-future-provider", true},

@@ -1,7 +1,7 @@
 package public_test
 
-// Registry-credential CRUD + private-image launch tests (custom images
-// Phase 2): sealer-dark 503s, create/list/delete round trip (password never
+// Registry-credential CRUD + private-image launch tests for custom
+// images: sealer-dark 503s, create/list/delete round trip (password never
 // echoed), and the create-instance path — unknown credential 422, registry
 // mismatch 422, and the full private-image happy path threading RegistryAuth
 // + auth-gated pre-flight against an httptest registry that requires Basic

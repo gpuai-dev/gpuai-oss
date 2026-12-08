@@ -72,7 +72,7 @@ func (p *Pool) CreateSSHKey(ctx context.Context, key *SSHKey) error {
 }
 
 // ListSSHKeysByOrg retrieves all SSH keys for an organization, ordered by newest first.
-// Used for the admin dashboard view (all org keys, with their attach flag).
+// Used for the org-wide key listing (all org keys, with their attach flag).
 func (p *Pool) ListSSHKeysByOrg(ctx context.Context, orgID string) ([]SSHKey, error) {
 	rows, err := p.pool.Query(ctx,
 		`SELECT `+sshKeyColumns+`

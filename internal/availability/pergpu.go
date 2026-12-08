@@ -5,12 +5,12 @@ package availability
 // public catalog teaser, the market history rollup — divides here and nowhere
 // else.
 //
-// It is exported and shared because the duplicate-copy version of this divide
-// is what put b300 on the hosted GPU.ai site reading "184% more expensive than AWS": a $50.62
-// 8-GPU node rate compared against AWS's $17.80 PER-GPU quote, when per GPU we
-// are $6.3275 and roughly 64% CHEAPER. A second copy of this logic is a second
-// chance to diverge on the zero-guard or the rounding, at a seam nobody looks
-// at, producing a materially false public price claim.
+// It is exported and shared because a duplicate copy of this divide is how a
+// whole-node rate ends up compared against somebody else's PER-GPU quote: an
+// 8-GPU node at $40.00 is $5.00 per GPU, and set beside a $10.00 per-GPU
+// quote it reads as four times the price when it is half. A second copy of
+// this logic is a second chance to diverge on the zero-guard or the rounding,
+// at a seam nobody looks at, producing a materially false public price claim.
 
 // PerGPUHourly converts a whole-node hourly rate to a per-GPU hourly rate.
 //

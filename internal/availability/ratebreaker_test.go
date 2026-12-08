@@ -48,46 +48,45 @@ func newLaunchBreaker() *Breaker {
 		DefaultLaunchBreakerFailRate, DefaultLaunchBreakerCooldown, nil)
 }
 
-// TestRateBreaker_TripsMeasuredDeadShapes replays the shapes measured at
-// 79-100% boot failure on prod over the 14 days to 2026-09-17. Every one must
-// be suppressed.
-func TestRateBreaker_TripsMeasuredDeadShapes(t *testing.T) {
+// TestRateBreaker_TripsDeadShapes replays shapes that fail four launches in
+// five or more. Every one must be suppressed.
+func TestRateBreaker_TripsDeadShapes(t *testing.T) {
 	cases := []struct {
 		name         string
 		fails, total int
 	}{
-		{"provider A l40 x4 (10/10)", 10, 10},
-		{"provider A b200 x8 (5/5)", 5, 5},
-		{"provider A rtx_a6000 x2 (10/10)", 10, 10},
-		{"provider A h100_pcie x1 (8/9)", 8, 9},
-		{"provider A l40 x8 (4/5)", 4, 5},
+		{"every launch fails (10/10)", 10, 10},
+		{"every launch fails at the minimum sample (5/5)", 5, 5},
+		{"every launch fails over a full window (20/20)", 20, 20},
+		{"one success in nine (8/9)", 8, 9},
+		{"four in five (4/5)", 4, 5},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
 			b := newLaunchBreaker()
 			feed(b, "k", seq(c.fails, c.total))
 			if b.Allow("k") {
-				t.Errorf("%s must be suppressed: %d/%d failures is far above the 16.8%% fleet baseline", c.name, c.fails, c.total)
+				t.Errorf("%s must be suppressed: %d/%d failures is far above an ordinary background rate", c.name, c.fails, c.total)
 			}
 		})
 	}
 }
 
 // TestRateBreaker_SparesSellableShapes is the regression test for what this
-// rule actually fixes. The consecutive-3 rule it replaces suppressed all of
-// these — including a marketplace SKU with 594 launches and a 72% success rate, which
-// tripped after 29. Suppressing sellable supply is lost revenue.
+// rule actually fixes. A consecutive-3 rule suppresses all of these,
+// including a busy shape that succeeds most of the time, as soon as three
+// failures happen to line up. Suppressing sellable supply is lost revenue.
 func TestRateBreaker_SparesSellableShapes(t *testing.T) {
 	cases := []struct {
 		name         string
 		fails, total int
 	}{
-		{"provider A l40 x1 (2/46, 4.3%)", 2, 46},
-		{"provider C rtx_5090 x1 (166/594, 27.9%)", 166, 594},
-		{"provider C rtx_3090 x2 (14/46, 30.4%)", 14, 46},
-		{"provider B a100_80gb x8 (22/60, 36.7%)", 22, 60},
-		{"provider C rtx_5090 x4 (14/37, 37.8%)", 14, 37},
-		{"provider B a100_80gb x4 (19/30, 63.3%)", 19, 30},
+		{"healthy (2/40, 5%)", 2, 40},
+		{"busy shape (150/600, 25%)", 150, 600},
+		{"moderate (15/50, 30%)", 15, 50},
+		{"moderate (21/60, 35%)", 21, 60},
+		{"moderate (16/40, 40%)", 16, 40},
+		{"flaky but placing (19/30, 63%)", 19, 30},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {

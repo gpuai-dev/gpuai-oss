@@ -52,7 +52,7 @@ func CanTransition(from, to string) bool {
 //
 // "allocating" vs "starting": creating/provisioning means we are still
 // acquiring the node from the provider (a baremetal physical allocation can
-// take ~13 min), whereas booting means the node exists and is coming up. The
+// take many minutes), whereas booting means the node exists and is coming up. The
 // split lets the UI tag a freshly-launched slow-boot instance "Allocating" and
 // set the right expectation instead of a single ambiguous "Starting".
 func ExternalState(internal string) string {
@@ -91,9 +91,8 @@ func IsTerminal(state string) bool {
 // ('terminated','error'). An errored row's port therefore reads as free and gets
 // reallocated to a live instance; moving the errored row into `stopping` drags
 // it back into that index against the live holder and Postgres rejects the
-// UPDATE with SQLSTATE 23505, aborting the whole terminate. That happened 187
-// times on prod, and an aborted terminate means the upstream VM is never torn
-// down and keeps billing.
+// UPDATE with SQLSTATE 23505, aborting the whole terminate. An aborted
+// terminate means the upstream VM is never torn down and keeps billing.
 //
 // Skipping the hop is safe: `error` is already terminal per IsTerminal(), and
 // db.TerminateInstance is guarded on status NOT IN ('terminated') rather than on

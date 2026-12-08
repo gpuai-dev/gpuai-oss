@@ -18,13 +18,11 @@ type PlacementBackoff []time.Duration
 // placement, hides it for 15 minutes after the second, and for an hour from
 // the third.
 //
-// One refusal is weak evidence. On 2026-10-06, 12 of 45 fresh pinned launches
-// were refused and 7 of those rows placed two minutes later. A second refusal
-// in the same streak is strong evidence: over two days of customer-path
-// launches (384 pinned, 2026-10-06 and 07), hiding from the second refusal
-// would have avoided 46 later refusals on the same offerings at the cost of 2
-// later placements, where hiding from the first would have avoided 59 at the
-// cost of 5.
+// One refusal is weak evidence: an offering that refuses a launch often
+// places the next one minutes later. A second refusal in the same streak is
+// strong evidence. Hiding from the second refusal avoids most of the repeat
+// refusals that hiding from the first would, and gives up far fewer
+// placements that would have succeeded.
 var DefaultPlacementBackoff = PlacementBackoff{0, 15 * time.Minute, time.Hour}
 
 // DefaultPlacementStreakWindow ends a streak: a failure more than this long

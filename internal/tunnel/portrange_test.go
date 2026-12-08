@@ -32,7 +32,7 @@ func TestParsePortRange(t *testing.T) {
 		want    PortRange
 		wantErr bool
 	}{
-		{"widened demo range", "10000-11023", PortRange{10000, 11023}, false},
+		{"widened range", "10000-11023", PortRange{10000, 11023}, false},
 		{"historical range", "10000-10255", PortRange{10000, 10255}, false},
 		{"surrounding whitespace", "  10000-10255 ", PortRange{10000, 10255}, false},
 		{"single port", "10000-10000", PortRange{10000, 10000}, false},
@@ -72,7 +72,7 @@ func TestPortRangeSizeAndContains(t *testing.T) {
 		t.Errorf("Size() = %d, want 1024", r.Size())
 	}
 	if DefaultPortRange().Size() != 256 {
-		t.Errorf("default Size() = %d, want 256 — the span prod exhausted on 2026-09-12", DefaultPortRange().Size())
+		t.Errorf("default Size() = %d, want 256", DefaultPortRange().Size())
 	}
 	for _, p := range []int{10000, 10500, 11023} {
 		if !r.Contains(p) {

@@ -86,8 +86,8 @@ type PricingRow struct {
 	Environment *EnvContract `json:"environment,omitempty"`
 }
 
-// EnvContract is the published pinned-environment contract for a catalog row
-// : the digest-pinned certified image plus the driver/CUDA floors the
+// EnvContract is the published pinned-environment contract for a catalog row:
+// the digest-pinned certified image plus the driver/CUDA floors the
 // server guarantees. All fields are server-derived from the manifest — never
 // customer input.
 type EnvContract struct {

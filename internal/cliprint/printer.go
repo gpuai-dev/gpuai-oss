@@ -1,6 +1,6 @@
 // Package cliprint implements per-resource output formatters for the gpu
 // CLI. One method per type — no runtime introspection. JSON via
-// encoding/json, table via text/tabwriter. See research §5 for the rationale.
+// encoding/json, table via text/tabwriter.
 package cliprint
 
 import "io"

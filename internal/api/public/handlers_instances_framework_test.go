@@ -1,4 +1,4 @@
-// Phase 64 (D-64-01) tests for the certified:<framework> launch grammar on
+// Tests for the certified:<framework> launch grammar on
 // POST /v1/instances:
 //
 //   - malformed framework suffix         → 400 (charset/shape, format gate)

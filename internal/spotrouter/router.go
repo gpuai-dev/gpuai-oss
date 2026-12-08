@@ -75,7 +75,7 @@ type Router struct {
 	providers ProviderSource
 	markupPct MarkupResolver
 	// minMarkupPct resolves the PER-PROVIDER retail floor margin percentage
-	// (admin.Store.MinMarginPctFor in production): candidates are priced with
+	// (resolved at runtime in production): candidates are priced with
 	// the same floored RetailPrice formula the catalog and engine apply, so a
 	// spot candidate can never be quoted below cost × (1 + floor/100) — where
 	// the floor may be a supplier's sanctioned negative loss floor. nil = the
@@ -89,7 +89,7 @@ type Router struct {
 
 // New constructs a Router. markupPct must not be nil (wire
 // config.Config.MarkupPctFor in production); minMarkupPct resolves the
-// per-provider retail floor (wire admin.Store.MinMarginPctFor — nil floors at
+// per-provider retail floor (nil floors at
 // bare cost everywhere, see availability.RetailPrice); a nil logger falls back
 // to slog.Default().
 // costDiscountPct resolves a provider's partner cost discount (wire

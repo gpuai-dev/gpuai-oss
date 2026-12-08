@@ -33,15 +33,15 @@ func freeTCPPort(t *testing.T) int {
 }
 
 // TestProvision_PortConflict_PersistFails_TerminatesUpstream is the
-// DATABASE_TEST_URL-gated proof of the BLOCK-03 / D-05 blast radius. It replaces
+// DATABASE_TEST_URL-gated proof of the port-conflict blast radius. It replaces
 // the deferred TestPortAllocationAtomic, which asserted a single-tx port↔row
-// atomicity that D-05 deliberately does NOT implement (holding a tx across the
-// slow upstream HTTP call would exhaust the pgx pool — Pitfall 1).
+// atomicity the engine deliberately does NOT implement (holding a tx across the
+// slow upstream HTTP call would exhaust the pgx pool).
 //
 // FORM IMPLEMENTED: the v7-index-rejection invariant, exercised against a REAL
 // Provision through a real *tunnel.Manager + real *db.Pool, plus a direct
-// duplicate-active-port INSERT that must be rejected. Rationale (documented per
-// the plan): the FULL provision-path port-conflict cannot be triggered
+// duplicate-active-port INSERT that must be rejected. Rationale: the FULL
+// provision-path port-conflict cannot be triggered
 // DETERMINISTICALLY in a single-threaded test, because AllocatePort skips any
 // port held by an active instance and the v7 partial unique index uses the SAME
 // "status NOT IN ('terminated','error')" predicate — so any active row at port P
@@ -64,7 +64,7 @@ func freeTCPPort(t *testing.T) int {
 // DETERMINISTICALLY by TestProvision_PersistFailure_TerminatesUpstream (fake-DB
 // unit test, 4a), which fires on ANY CreateInstance error. (1)+(2)+4a jointly
 // establish the full chain: race -> unique violation -> CreateInstance error ->
-// terminate-on-failure -> no paid orphan; the reconciler (Plan 32-05) is the
+// terminate-on-failure -> no paid orphan; the reconciler is the
 // residual backstop.
 //
 // Hermeticity (this runs under `go test -race ./...` against a SHARED CI
@@ -100,7 +100,7 @@ func TestProvision_PortConflict_PersistFails_TerminatesUpstream(t *testing.T) {
 	// (billing_sessions, usage_records, instance_events) are ON DELETE RESTRICT
 	// against BOTH organizations and instances, so they must be cleared before
 	// the parent rows or the deletes fail and the rows leak — Provision opens a
-	// billing_sessions row synchronously (BLOCK-07), which is exactly what made
+	// billing_sessions row synchronously, which is exactly what made
 	// the old single-DELETE cleanup fail silently and pollute the shared CI DB.
 	// organizations -> users/ssh_keys is ON DELETE CASCADE, so the final org
 	// delete sweeps those.

@@ -1,6 +1,6 @@
 package provision
 
-// engine_instance_events_test.go — GPU-45: the engine must emit instance.*
+// engine_instance_events_test.go — the engine must emit instance.*
 // webhook events at lifecycle transitions, exactly once per genuine
 // transition per instance. These tests drive the engine through the fake DB
 // seam with a recording sink and assert (a) the right event fires with the

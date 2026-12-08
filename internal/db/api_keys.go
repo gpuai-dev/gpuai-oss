@@ -9,7 +9,7 @@ import (
 	"github.com/jackc/pgx/v5"
 )
 
-// APIKey is the public-API key record (Phase 18, migration v13).
+// APIKey is the public-API key record (migration v13).
 // The raw key is NEVER stored — only the SHA-256 hex digest in KeyHash.
 type APIKey struct {
 	APIKeyID       string
@@ -60,7 +60,7 @@ func (p *Pool) CreateAPIKey(ctx context.Context, k *APIKey) error {
 
 func insertAPIKey(ctx context.Context, q apiKeyInserter, k *APIKey) error {
 	if k.RateLimitRPS == 0 {
-		k.RateLimitRPS = 100 // Q-4 default; defense in depth alongside DB DEFAULT
+		k.RateLimitRPS = 100 // default; defense in depth alongside DB DEFAULT
 	}
 	if k.RateLimitBurst == 0 {
 		k.RateLimitBurst = 200

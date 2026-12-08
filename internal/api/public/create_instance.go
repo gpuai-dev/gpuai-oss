@@ -1,4 +1,4 @@
-// CreateInstance is the HTTP-free create-instance path (D-28).
+// CreateInstance is the HTTP-free create-instance path.
 //
 // handleCreateInstance used to BE this code: ~700 lines of validation gates
 // interleaved with problem-details writes to a ResponseWriter and
@@ -9,11 +9,11 @@
 // `http.Request` and parsing a problem-details body back out of a
 // `ResponseWriter`.
 //
-// The alternative — hand-rolling "the important checks" in the firer — is the
-// GPU-55 lesson verbatim: the subset silently drifts from the real gate set,
+// The alternative — hand-rolling "the important checks" in the firer — is a
+// known trap: the subset silently drifts from the real gate set,
 // and a stale image / revoked SSH key / removed template that a live create
-// would refuse gets launched at 3 a.m. instead (D-24 requires those to FAIL
-// LOUDLY, never to be silently substituted). So the gates live here, once, and
+// would refuse gets launched at 3 a.m. instead (those must FAIL
+// LOUDLY, never be silently substituted). So the gates live here, once, and
 // both callers run all of them in the same order.
 //
 // The split is deliberately drawn at the HTTP boundary and nowhere else:
@@ -27,7 +27,7 @@
 //     identically, so a future gate added to one is a test failure, not a
 //     production divergence.
 //
-// Operation-id seam for the firer (review B CR-01): CreateInstanceWithOperationID
+// Operation-id seam for the firer: CreateInstanceWithOperationID
 // lets a background caller supply the operation's primary key. It exists because
 // this function creates the operation row and then kicks the engine on a
 // DETACHED goroutine, so by the time it returns the provider call is already in
@@ -39,7 +39,7 @@
 // surface changes, and the id is deliberately NOT a field on
 // CreateInstanceRequest — it is not customer-supplied.
 //
-// KEYLESS PRINCIPAL (review A CR-02). apiKey.APIKeyID may legitimately be "".
+// KEYLESS PRINCIPAL. apiKey.APIKeyID may legitimately be "".
 // A background caller replaying a rule that was consented to on the DASHBOARD
 // holds no API key — the consent was an org admin's role, autolaunch_rules
 // stores creator_api_key_id as NULL for that surface by schema CHECK, and the
@@ -53,13 +53,13 @@
 // launch and expired the customer's standing purchase order with a generic 500.
 // OrgID and UserID are still required and still carry the authority.
 //
-// Scope note for the firer (T-86-08): scope enforcement for the HTTP surface
+// Scope note for the firer: scope enforcement for the HTTP surface
 // lives in the route's middleware chain (chainWrite), NOT in this function. A
 // background caller must therefore populate APIKey.Scopes from the rule's
 // stored creator key and apply its own scope check — CreateInstance will not
 // do it for you. It does enforce org identity: apiKey is required, and its
 // OrgID/UserID/Role thread into provision.ProvisionRequest, so the burn cap and
-// spending limit apply to a fired launch exactly as to a typed one (T-86-06).
+// spending limit apply to a fired launch exactly as to a typed one.
 package public
 
 import (
@@ -111,7 +111,7 @@ func (e *CreateInstanceError) Error() string {
 //
 // apiKey is required and must carry the org the instance is billed to; a nil
 // key is refused with the same 401 the handler emits (a background caller must
-// synthesize one from the stored creator, never a wildcard — T-86-06).
+// synthesize one from the stored creator, never a wildcard).
 //
 // req is taken BY VALUE: the template gpu_count default below mutates it, and a
 // caller replaying a frozen spec must not see its stored spec change underneath
@@ -138,7 +138,7 @@ func (deps PublicDeps) CreateInstanceWithOperationID(ctx context.Context, apiKey
 	// The HTTP handler checks this first and never reaches here with nil, but a
 	// background caller has no middleware in front of it. Every gate below
 	// scopes to apiKey.OrgID, so a nil key is an unauthenticated spend path,
-	// not a nil-pointer bug (T-86-06).
+	// not a nil-pointer bug.
 	if apiKey == nil {
 		return nil, &CreateInstanceError{Status: http.StatusUnauthorized, Type: "unauthenticated", Detail: "Authentication required"}
 	}
@@ -150,7 +150,7 @@ func (deps PublicDeps) CreateInstanceWithOperationID(ctx context.Context, apiKey
 	// so the request still satisfies the 1..8 invariant (not a bypass), and
 	// only when the client omitted the count — an explicit multi-GPU template
 	// deploy (gpu_count >= 1) is left untouched. Raw instances (TemplateID nil)
-	// are unaffected and still require gpu_count. (BLOCK-08 contract fix —
+	// are unaffected and still require gpu_count. (contract fix —
 	// proven by cmd/gpu/deploy_integration_test.go.)
 	if req.TemplateID != nil && req.GPUCount == 0 {
 		req.GPUCount = 1
@@ -158,13 +158,13 @@ func (deps PublicDeps) CreateInstanceWithOperationID(ctx context.Context, apiKey
 	if err := req.Validate(); err != nil {
 		return nil, &CreateInstanceError{Status: http.StatusUnprocessableEntity, Type: "validation_failed", Detail: err.Error()}
 	}
-	// Phase 63 (T-63-01): cheap format gate for environment selection. A bad
+	// Cheap format gate for environment selection. A bad
 	// `environment` enum or malformed `offering_id` is a 400 client-format error,
 	// checked before the catalog-dependent capability gate (422) below.
 	if err := req.validateEnvironmentFormat(); err != nil {
 		return nil, &CreateInstanceError{Status: http.StatusBadRequest, Type: "validation_failed", Detail: err.Error()}
 	}
-	// Custom image (Phase 1): the ref grammar is the same class of cheap,
+	// Custom image: the ref grammar is the same class of cheap,
 	// catalog-independent format gate — a malformed reference is a 400. The
 	// parse is also the FIRST trust gate: past here the value is structurally
 	// incapable of carrying shell/TOML/JSON metacharacters (see imageref).
@@ -187,8 +187,8 @@ func (deps PublicDeps) CreateInstanceWithOperationID(ctx context.Context, apiKey
 		}
 	}
 
-	// Reject an unknown gpu_type synchronously (issue #99) instead of accepting
-	// it with a 202 that fails ~7s later in the async provision path with the
+	// Reject an unknown gpu_type synchronously instead of accepting
+	// it with a 202 that fails seconds later in the async provision path with the
 	// misleading "no suitable provider available". The valid set is the live
 	// availability cache — identical to GET /v1/gpu-types. Skipped for template
 	// deploys (the engine auto-selects the GPU) and when gpu_type is omitted.
@@ -204,7 +204,7 @@ func (deps PublicDeps) CreateInstanceWithOperationID(ctx context.Context, apiKey
 		}
 	}
 
-	// Custom image capability gate (Phases 1+3): a 422 when NO offering of
+	// Custom image capability gate: a 422 when NO offering of
 	// the requested gpu_type can host a customer image — container-native
 	// capacity runs it natively; VM capacity qualifies when it can take the
 	// bootstrap docker-run path (the same server-derived CertifiedImage
@@ -241,7 +241,7 @@ func (deps PublicDeps) CreateInstanceWithOperationID(ctx context.Context, apiKey
 		}
 	}
 
-	// Phase 63 (T-63-01): environment capability gate. `environment` is untrusted
+	// Environment capability gate. `environment` is untrusted
 	// client input; a well-formed value that the PLACED provider cannot honor is
 	// a 422 — re-validated here against the availability catalog's server-derived
 	// classification (DeploymentType / CertifiedImage, computed at cache-write
@@ -251,10 +251,10 @@ func (deps PublicDeps) CreateInstanceWithOperationID(ctx context.Context, apiKey
 	// when NO offering of the requested gpu_type can honor the class — if any can,
 	// the engine picks a capable one. Fails OPEN on a cache miss/error so a
 	// transient catalog outage can't block launches; the engine re-derives
-	// capability independently (defense in depth, T-63-09). Skipped for template
+	// capability independently (defense in depth). Skipped for template
 	// deploys (engine auto-selects the GPU) and the nil-default path.
 	if req.EnvironmentSelection != nil && req.TemplateID == nil && deps.AvailCache != nil {
-		// A certified:<framework> sub-choice (D-64-01) rides the certified class
+		// A certified:<framework> sub-choice rides the certified class
 		// for capability purposes — the framework layer runs anywhere the
 		// certified base runs. A raw_vm:<os> sub-choice (the launch OS picker)
 		// narrows further: the offering must also list the os id in its
@@ -297,13 +297,13 @@ func (deps PublicDeps) CreateInstanceWithOperationID(ctx context.Context, apiKey
 		}
 	}
 
-	// Phase 64 (D-64-01): framework roster gate. A well-formed
+	// Framework roster gate. A well-formed
 	// certified:<framework> whose framework the server-controlled manifest
 	// cannot resolve for this GPU (unknown id, or image not yet published) is
 	// rejected synchronously with a 422 — not a 202 that dies minutes later in
 	// the async provision path. Fails OPEN when the manifest or the GPU's
 	// manifest row is unavailable: the engine re-derives the pinned ref and is
-	// the trust boundary (V5); this gate is early-reject UX only.
+	// the trust boundary; this gate is early-reject UX only.
 	if req.EnvironmentSelection != nil && req.TemplateID == nil {
 		// The sub token is a framework ONLY on the certified class — a raw_vm
 		// sub is an os id and has its own gates (os_options above, vm_images
@@ -334,7 +334,7 @@ func (deps PublicDeps) CreateInstanceWithOperationID(ctx context.Context, apiKey
 	// rejected synchronously with a 422 — not a 202 that dies in the async
 	// provision path. Per-provider availability is the os_options capability
 	// gate above; this catches ids outside the catalog entirely. Fails OPEN
-	// when the manifest is unavailable: the engine re-derives and refuses (V5);
+	// when the manifest is unavailable: the engine re-derives and refuses;
 	// this gate is early-reject UX only.
 	if req.EnvironmentSelection != nil && req.TemplateID == nil {
 		if class, osID := provision.ParseEnvironmentSelection(*req.EnvironmentSelection); class == "raw_vm" && osID != "" {
@@ -384,7 +384,7 @@ func (deps PublicDeps) CreateInstanceWithOperationID(ctx context.Context, apiKey
 				}
 			}
 
-			// Pinned-offering disk cap gate (the 2026-08-11 marketplace clamp
+			// Pinned-offering disk cap gate (the marketplace clamp
 			// defect): a launch pinned to one exact offering whose displayed
 			// storage_gb cannot fit the explicit disk_gb is refused NOW — the
 			// upstream would not refuse it for us (it accepts the create, bills
@@ -393,7 +393,7 @@ func (deps PublicDeps) CreateInstanceWithOperationID(ctx context.Context, apiKey
 			// SERVER-derived, the engine re-derives the same cap and is the
 			// trust boundary (ErrDiskExceedsOffering), and every uncertain case
 			// fails OPEN — pin absent from this poll cycle (whether the pin
-			// still exists is the engine's call, D-63-08), or a row with no
+			// still exists is the engine's call), or a row with no
 			// storage figure (StorageGB == 0 is "unreported", never "none").
 			// Rows that cannot configure disk at all are the OTHER gate's
 			// condition — firing this one there would tell the customer to
@@ -416,7 +416,7 @@ func (deps PublicDeps) CreateInstanceWithOperationID(ctx context.Context, apiKey
 
 	// Template deploys resolve the spec, validate env overrides against the
 	// user_overridable allowlist, and build the effective env. The resolved
-	// spec also drives the SECRET REDACTION of the metadata snapshot (TMPL-13)
+	// spec also drives the SECRET REDACTION of the metadata snapshot
 	// and the template threading into the provision request below. metaReq is
 	// what gets marshalled into operation.metadata — for a template deploy it
 	// is a sanitized copy with every secret env value replaced by [REDACTED].
@@ -426,7 +426,7 @@ func (deps PublicDeps) CreateInstanceWithOperationID(ctx context.Context, apiKey
 	// tmplGPUCount is the effective GPU count for a template deploy: the
 	// requested count floored to the template's min_gpu_count (at least 1).
 	// Computed here because both the model-VRAM guard and the provReq
-	// threading below need the same number (CR-01).
+	// threading below need the same number.
 	var tmplGPUCount int
 	// guardWarnings/guardMinVRAMGB carry the model-size guard's verdict from
 	// the template block into the provision request and the 202 response.
@@ -443,12 +443,12 @@ func (deps PublicDeps) CreateInstanceWithOperationID(ctx context.Context, apiKey
 			return nil, &CreateInstanceError{Status: http.StatusUnprocessableEntity, Type: "validation_failed", Detail: verr.Error()}
 		}
 		templateEnv = effEnv
-		// TMPL-13: marshal a SANITIZED copy of the request for the snapshot.
+		// Marshal a SANITIZED copy of the request for the snapshot.
 		// The raw secret env still flows into provReq below for the real
 		// deploy — only the persisted/logged snapshot is redacted.
 		metaReq = redactSecretEnv(req, spec)
 
-		// HG-02: a service template (one with a primary HTTP port) is
+		// A service template (one with a primary HTTP port) is
 		// unreachable without a configured apps host — the vhost tunnel would
 		// come up but no app_url could ever be produced, so the deploy would
 		// "succeed" with a basic-auth credential for a URL that never exists.
@@ -467,10 +467,10 @@ func (deps PublicDeps) CreateInstanceWithOperationID(ctx context.Context, apiKey
 			tmplGPUCount = 1
 		}
 
-		// GPU-87: template VRAM floor vs. an EXPLICIT gpu_type. Auto-select has
-		// filtered by the floor since TMPL-04, but a named gpu_type took the
-		// engine's exact-match branch and skipped it — so sglang (min_vram_gb
-		// 24) was accepted onto 16 GB rtx_a4000s with a 202 and died on boot.
+		// Template VRAM floor vs. an EXPLICIT gpu_type. Auto-select has
+		// always filtered by the floor, but a named gpu_type takes the
+		// engine's exact-match branch and skips it — so a template with
+		// min_vram_gb 24 would be accepted onto a 16 GB GPU and die on boot.
 		// Reject synchronously, before the operation row exists, with a message
 		// naming both numbers AND the compatible types so the fix does not
 		// require guessing.
@@ -489,7 +489,7 @@ func (deps PublicDeps) CreateInstanceWithOperationID(ctx context.Context, apiKey
 		}
 	}
 
-	// Custom image (Phase 1): env gate + registry pre-flight, synchronously and
+	// Custom image: env gate + registry pre-flight, synchronously and
 	// BEFORE the operation row exists — a bad image name, a private image, or
 	// an arm-only image is a request defect, not a provisioning failure, and
 	// refusing it here means no dangling operation, no reserved GPU, and no
@@ -507,7 +507,7 @@ func (deps PublicDeps) CreateInstanceWithOperationID(ctx context.Context, apiKey
 			return nil, &CreateInstanceError{Status: http.StatusUnprocessableEntity, Type: "validation_failed", Detail: verr.Error()}
 		}
 		customEnv = env
-		// Private registry credential (Phase 2): resolve + unseal the stored
+		// Private registry credential: resolve + unseal the stored
 		// login. The plaintext exists only in this request's memory — it rides
 		// the pre-flight and the provision request, never the operation
 		// snapshot (which carries the id alone) and never a log line.
@@ -536,7 +536,7 @@ func (deps PublicDeps) CreateInstanceWithOperationID(ctx context.Context, apiKey
 			imageCreds = &registrycheck.Credentials{Username: cred.Username, Password: password}
 			registryAuth = &provider.RegistryAuth{Registry: cred.Registry, Username: cred.Username, Password: password}
 		}
-		// HG-02 for custom images: a primary http port needs the apps host to
+		// For custom images: a primary http port needs the apps host to
 		// ever produce an app_url — fail fast BEFORE the operation row, the
 		// same guard service templates get.
 		for _, p := range req.Ports {
@@ -620,13 +620,13 @@ func (deps PublicDeps) CreateInstanceWithOperationID(ctx context.Context, apiKey
 		// request is independent of whether this is a template deploy, and the
 		// engine folds the template's container_disk_gb in as a FLOOR.
 		RequestedDiskGB: req.DiskGB,
-		// The per-instance runtime bound (GPU-60), validated above. The engine
+		// The per-instance runtime bound, validated above. The engine
 		// persists the hours; the deadline is armed at the running transition.
 		AutoTerminateHours: req.AutoTerminateHours,
 	}
-	// Phase 63: thread the validated environment selection + pinned offering into
-	// the engine request. Both are re-derived/re-validated engine-side (T-63-01,
-	// T-63-09) — the handler-side gates above are early-reject UX, not the trust
+	// Thread the validated environment selection + pinned offering into
+	// the engine request. Both are re-derived/re-validated engine-side
+	// — the handler-side gates above are early-reject UX, not the trust
 	// boundary. Empty string => legacy default path (server-chosen environment,
 	// price-sorted placement).
 	if req.EnvironmentSelection != nil {
@@ -640,7 +640,7 @@ func (deps PublicDeps) CreateInstanceWithOperationID(ctx context.Context, apiKey
 		// (un-redacted) effective env flows here so the deployed container gets
 		// real secret values; the metadata snapshot above carries the redacted
 		// copy. AppPort != 0 switches the engine into vhost-proxy + basic-auth
-		// mode (Task 2).
+		// mode.
 		provReq.TemplateID = req.TemplateID
 		provReq.Image = spec.Image
 		provReq.Ports = templatePortsToProvider(spec.Ports)
@@ -648,20 +648,20 @@ func (deps PublicDeps) CreateInstanceWithOperationID(ctx context.Context, apiKey
 		provReq.ContainerDiskGB = spec.ContainerDiskGB
 		provReq.AppReadyTimeout = spec.ReadyTimeoutSecond
 		provReq.AppPort = primaryPort(spec.Ports)
-		// GPU-112: the image's own driver requirement, enforced at placement so
+		// The image's own driver requirement, enforced at placement so
 		// the template cannot land on a host too old to run it. Mirrors the
 		// dashboard path in internal/api/handlers.go — a template launched
 		// through the public API must get the same guarantee. Ported here when
-		// phase 86 extracted this block out of handleCreateInstance.
+		// this block was extracted out of handleCreateInstance.
 		provReq.MinCUDA = spec.MinCUDA
-		// CR-01 GPU auto-selection. The template's per-GPU VRAM floor reaches the
+		// GPU auto-selection. The template's per-GPU VRAM floor reaches the
 		// engine for the eligibility filter (used only when gpu_type is omitted);
 		// the GPU-count floor is folded into GPUCount so the engine's existing
 		// candidate filter enforces it. A deploy MAY omit gpu_count (Validate
 		// allows 0 for templates) — default it to the template's min_gpu_count
 		// (at least 1). A larger explicit count is honored; a too-small one is
 		// floored to the template's minimum so a template never lands under-spec.
-		// GPU-40: the model-size guard may have raised the effective floor above
+		// The model-size guard may have raised the effective floor above
 		// the template's static one, so auto-select only considers GPUs the
 		// requested MODEL actually fits.
 		provReq.MinVRAMGB = spec.MinVRAMGB
@@ -670,24 +670,24 @@ func (deps PublicDeps) CreateInstanceWithOperationID(ctx context.Context, apiKey
 		}
 		provReq.GPUCount = tmplGPUCount
 	}
-	// Custom image (Phase 1): thread the digest-pinned ref, the pre-flight's
+	// Custom image: thread the digest-pinned ref, the pre-flight's
 	// captured Entrypoint/Cmd, and the customer env. CustomerImage — not a
 	// non-empty Image — is what narrows placement (SupportsCustomerImage) and
 	// switches the bootstrap's launch block, so the template path above stays
-	// byte-for-byte unchanged. Ports stay empty: Phase 1 instances are
-	// SSH/terminal-only (port declarations come with Phase 2).
+	// byte-for-byte unchanged. Ports stay empty here: the base custom-image
+	// launch is SSH/terminal-only.
 	if customImage != nil {
 		provReq.Image = customImagePinned
 		provReq.CustomerImage = true
 		provReq.Env = customEnv
 		provReq.RegistryAuth = registryAuth
-		// Entrypoint/Cmd (Phase 2): docker semantics — an entrypoint override
+		// Entrypoint/Cmd: docker semantics — an entrypoint override
 		// replaces the image ENTRYPOINT and drops the image CMD unless cmd is
 		// also given; a cmd override alone replaces just the CMD. A CLEAR
 		// (explicit empty array) keeps the image CMD, exactly like docker's
-		// `--entrypoint ""` — dropping it too rendered an EMPTY launch
-		// script, an SSH-only instance billing with its workload silently
-		// never started (review 790).
+		// `--entrypoint ""` — dropping it too would render an EMPTY launch
+		// script: an SSH-only instance whose workload silently
+		// never starts.
 		effEntrypoint, effCmd := imageStart.Entrypoint, imageStart.Cmd
 		if req.Entrypoint != nil {
 			effEntrypoint = *req.Entrypoint
@@ -706,7 +706,7 @@ func (deps PublicDeps) CreateInstanceWithOperationID(ctx context.Context, apiKey
 		// changes what our launch script execs but never what placement must
 		// avoid.
 		provReq.ImageConfigEntrypoint = imageStart.Entrypoint
-		// Ports (Phase 2): forwarded to the provider; the primary http port
+		// Ports: forwarded to the provider; the primary http port
 		// additionally rides the template app plumbing (vhost proxy + basic
 		// auth + app-ready probe) and is persisted for app_url derivation.
 		if len(req.Ports) > 0 {
@@ -722,7 +722,7 @@ func (deps PublicDeps) CreateInstanceWithOperationID(ctx context.Context, apiKey
 	}
 	go runCreateInstance(store, engine, op, provReq)
 	resp := operationToResponse(op)
-	// GPU-40 fail-open advisories ride the synchronous 202 only (never
+	// Fail-open advisories ride the synchronous 202 only (never
 	// persisted — see Operation.Warnings).
 	resp.Warnings = guardWarnings
 	return &resp, nil

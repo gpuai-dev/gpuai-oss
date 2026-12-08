@@ -15,13 +15,13 @@ import (
 // require a live Postgres become unit-testable by injecting it into the
 // Engine.db field:
 //
-//   - createInstanceErr lets a test force CreateInstance to fail (BLOCK-02:
-//     the engine must terminate the just-provisioned upstream when the DB
-//     insert fails).
+//   - createInstanceErr lets a test force CreateInstance to fail (the engine
+//     must terminate the just-provisioned upstream when the DB insert
+//     fails).
 //   - getInstance is a scriptable hook for GetInstance so the timeout poll
-//     loop (BLOCK-04) can be driven without real rows.
+//     loop can be driven without real rows.
 //
-// Every other method returns a zero value (and nil error) — downstream plans
+// Every other method returns a zero value (and nil error) — tests
 // add hooks here as they need them. PgxPool returns nil: the FRP port-tx is
 // exercised by the real-DB harness, not this fake.
 type fakeEngineDB struct {
@@ -38,25 +38,25 @@ type fakeEngineDB struct {
 	getInstance func(id string) (*db.Instance, error)
 	// sshKeys, if set, is returned by both GetSSHKeysByOrgID and GetSSHKeysByIDs
 	// so a Provision driven through the fake passes the "at least one SSH key"
-	// gate. Added in Plan 02.
+	// gate.
 	sshKeys []db.SSHKey
 	// updateInstanceStatus, if non-nil, backs UpdateInstanceStatus; otherwise it
-	// returns (false, nil). The progressStatus timeout test (Plan 03) needs the
+	// returns (false, nil). The progressStatus timeout test needs the
 	// creating->provisioning transition to report updated=true so the poll loop
 	// is actually entered (the default false makes progressStatus early-exit).
 	updateInstanceStatus func(id, fromStatus, toStatus string) (bool, error)
-	// onSetInstanceError, if non-nil, is invoked by SetInstanceError. Plan 03's
+	// onSetInstanceError, if non-nil, is invoked by SetInstanceError. The
 	// timeout test uses it to record that the error state was set AND its order
 	// relative to the provider Terminate (proving Terminate fires first).
 	onSetInstanceError func(instanceID, reason string)
 	// setInstanceError, if non-nil, fully backs SetInstanceError (return
-	// values included). The GPU-45 webhook tests use it to script
+	// values included). The webhook tests use it to script
 	// updated=false (already-error/terminated row) and prove instance.failed
 	// is NOT emitted. When nil, SetInstanceError reports updated=true (the
 	// live-row default) after invoking onSetInstanceError.
 	setInstanceError func(instanceID, reason string) (bool, error)
 	// terminateInstance, if non-nil, backs TerminateInstance; otherwise it
-	// returns (false, nil). The GPU-45 webhook tests script the guarded flip
+	// returns (false, nil). The webhook tests script the guarded flip
 	// (true on the first terminate, false on a repeat) to prove
 	// instance.terminated emits exactly once.
 	terminateInstance func(instanceID string) (bool, error)
@@ -66,7 +66,7 @@ type fakeEngineDB struct {
 	statusReasons      map[string]string
 	setStatusReasonErr error
 	// listStuckProvisions, if non-nil, backs ListStuckProvisions; otherwise it
-	// returns nil. The reaper test (AUDIT-05-001/002) sets it to a stuck row.
+	// returns nil. The reaper test sets it to a stuck row.
 	listStuckProvisions func(cutoff time.Time) ([]db.Instance, error)
 	// recordedFailures captures every v82 provision-failure ledger write the
 	// engine makes, in order. The ledger tests assert BOTH that a stock-out is
@@ -91,13 +91,13 @@ type fakeEngineDB struct {
 	// replacement upstream down rather than leaving an untracked orphan).
 	rebindInstanceUpstream func(instanceID, upstreamProvider, upstreamID, region string, pricePerHour, upstreamPricePerHour float64, diskGB *int) (bool, error)
 	// createInstanceEvent, if non-nil, backs CreateInstanceEvent; otherwise the
-	// write is a silent success. The GPU-89 rescue-audit tests use it both to
+	// write is a silent success. The rescue-audit tests use it both to
 	// capture the emitted 'rescued' row and to script an insert failure, proving
 	// the emit is best-effort (a failed audit write never changes an outcome).
 	createInstanceEvent   func(event *db.InstanceEvent) error
 	runningInstancesByOrg func(orgID string) ([]db.Instance, error)
 
-	// Per-instance runtime bound hooks (schema v92, GPU-60).
+	// Per-instance runtime bound hooks (schema v92).
 	// listInstancesDueForAutoTerminate scripts the due set (default: none, so
 	// no existing test's sweep does any work); claimInstanceAutoTerminate
 	// scripts the atomic claim (default: won) and autoTerminateClaims records
@@ -196,11 +196,11 @@ func (f *fakeEngineDB) ListRunningInstancesByOrg(ctx context.Context, orgID stri
 	return nil, nil
 }
 
-// --- Abuse-control reads (Plan 48-02) ---
+// --- Abuse-control reads ---
 
-// --- Phase-53 fraud-control config reads (Plan 53-02) ---
+// --- Fraud-control config reads ---
 //
-// Each delegates to the matching *OrDefault scaffold accessor (Plan 53-01) so
+// Each delegates to the matching *OrDefault scaffold accessor so
 // the fail-safe tightest default is shared with TestGraduatedTierScaffold.
 
 func (f *fakeEngineDB) ListStuckProvisions(ctx context.Context, cutoff time.Time) ([]db.Instance, error) {
@@ -210,7 +210,7 @@ func (f *fakeEngineDB) ListStuckProvisions(ctx context.Context, cutoff time.Time
 	return nil, nil
 }
 
-// --- Per-instance runtime bound (schema v92, GPU-60) ---
+// --- Per-instance runtime bound (schema v92) ---
 
 // ListInstancesDueForAutoTerminate returns the scripted due set, or nothing —
 // the default keeps every existing Provision/reaper test's tick free of
@@ -321,7 +321,7 @@ func (f *fakeEngineDB) PgxPool() *pgxpool.Pool {
 // fake: an Engine can be constructed with fakeEngineDB in its db field, the
 // compile-time guard holds, and the configurable hooks are wired through. Depth
 // (asserting terminate-on-failure, synchronous billing session, fast timeout)
-// lands in Plans 02/03/06 — this is the smoke test that the seam itself works.
+// lives in the dedicated tests — this is the smoke test that the seam itself works.
 func TestEngineDB_FakeInjection(t *testing.T) {
 	sentinel := errors.New("create instance boom")
 	fake := &fakeEngineDB{createInstanceErr: sentinel}

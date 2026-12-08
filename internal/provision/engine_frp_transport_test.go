@@ -31,8 +31,8 @@ func transportTestEngine(db *fakeEngineDB, cfg *config.Config) *Engine {
 	return &Engine{logger: slog.Default(), db: db, config: cfg}
 }
 
-// TestTransportOverrideIsRestaged is the regression guard for the bug that
-// made the first live experiment a FALSE NEGATIVE.
+// TestTransportOverrideIsRestaged is the regression guard for a bug that made
+// a transport override look ineffective when it had never been applied.
 //
 // The bootstrap is rendered and staged BEFORE the candidate walk. The walk
 // re-renders for a provider with a transport override, but re-assigning
@@ -43,10 +43,9 @@ func transportTestEngine(db *fakeEngineDB, cfg *config.Config) *Engine {
 // and run the DEFAULT-transport script while every server-side signal claims
 // the override was applied.
 //
-// That is exactly what happened on demo (gpu-052746bc, 2026-08-13): the
-// tunnel registered, SSH still died on the first client->container byte, and
-// the "websocket doesn't help" conclusion was wrong — the box was running the
-// raw-TCP config it had fetched.
+// The symptom is misleading: the tunnel registers, SSH still dies on the first
+// client->container byte, and it looks as if the override does not help, when
+// the box is in fact running the raw-TCP config it fetched.
 func TestTransportOverrideIsRestaged(t *testing.T) {
 	fdb := &fakeEngineDB{}
 	cfg := &config.Config{ProviderFRPTransport: map[string]string{"stub": "websocket"}}
@@ -81,7 +80,7 @@ func TestTransportOverrideIsRestaged(t *testing.T) {
 	}
 
 	// ...AND the staged copy must too, or stage-0-loader providers fetch the
-	// wrong config. This is the assertion that would have caught the bug.
+	// wrong config. This is the assertion that catches that bug.
 	if len(fdb.stagedBootstraps) == 0 {
 		t.Fatal("walk never re-staged the bootstrap; a stage-0-loader provider would fetch the default-transport script")
 	}

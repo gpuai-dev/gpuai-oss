@@ -11,15 +11,15 @@ import (
 
 // v82 provision-failure ledger — the engine half.
 //
-// The ledger exists because the Key Metrics failures panel used to count rows in
-// `instances` with status='error', which cannot see a launch that was rejected
+// The ledger exists because counting failures as rows in `instances` with
+// status='error' cannot see a launch that was rejected
 // BEFORE any instance row existed. Those pre-instance rejections are exactly the
 // "no upstream had capacity" case — the sharpest unmet-demand signal we have —
 // so these tests pin three properties:
 //
 //  1. a supply rejection is recorded EXACTLY ONCE, with instance_id empty
 //     (→ SQL NULL, the pre-instance marker) and stock_related true;
-//  2. a POLICY rejection records nothing, so the panel stays a supply signal and
+//  2. a POLICY rejection records nothing, so the ledger stays a supply signal and
 //     is not diluted by cap/key/config denials;
 //  3. a failing ledger write never changes the provisioning outcome.
 
@@ -68,7 +68,7 @@ func TestProvision_RecordsPreInstanceStockFailure(t *testing.T) {
 // TestProvision_RecordsWalkExhaustionAsStockFailure: selection found candidates
 // but every provider attempt refused with ErrNoCapacity. No instance row is ever
 // created on that path, so without the ledger this failure is invisible — and it
-// is the single most useful sourcing signal on the panel.
+// is the single most useful sourcing signal there is.
 func TestProvision_RecordsWalkExhaustionAsStockFailure(t *testing.T) {
 	stub := onDemandStub("up-1", "us-west")
 	stub.provisionErr = provider.ErrNoCapacity
@@ -121,7 +121,7 @@ func TestProvision_WalkExhaustionNonCapacityIsNotStockRelated(t *testing.T) {
 
 // TestProvision_PolicyRejectionRecordsNothing: an org with no SSH keys is
 // refused with ErrSSHKeysNotFound. That is a policy/config denial, not a supply
-// failure, and recording it would dilute the panel's whole purpose.
+// failure, and recording it would dilute the ledger's whole purpose.
 func TestProvision_PolicyRejectionRecordsNothing(t *testing.T) {
 	stub := onDemandStub("up-1", "us-west")
 	fake := &fakeEngineDB{} // no SSH keys at all

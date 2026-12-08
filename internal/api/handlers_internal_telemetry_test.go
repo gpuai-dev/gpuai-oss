@@ -1,4 +1,4 @@
-// TELEM-01 (Plan 49-01) telemetry ingest test. Mirrors
+// Telemetry ingest test. Mirrors
 // handlers_internal_appready_test.go: a fake telemetryStore lets the ingest be
 // asserted without a live Postgres (DB tests skip locally). The per-instance
 // token auth (InstanceTokenAuth) is exercised in the middleware tests; this

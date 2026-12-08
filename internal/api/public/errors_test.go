@@ -51,10 +51,10 @@ func TestWriteProblemEnvelope(t *testing.T) {
 }
 
 // TestCodeRegistryNonEmpty: sanity check that the registry has the
-// canonical 13 entries from RESEARCH.md §6.
+// canonical 13 entries.
 func TestCodeRegistryNonEmpty(t *testing.T) {
 	if len(codeRegistry) < 13 {
-		t.Fatalf("registry has %d entries, want >= 13 (RESEARCH.md §6)", len(codeRegistry))
+		t.Fatalf("registry has %d entries, want >= 13", len(codeRegistry))
 	}
 	// Spot-check the canonical codes.
 	canonical := []string{"unauthenticated", "invalid_api_key", "insufficient_scope",

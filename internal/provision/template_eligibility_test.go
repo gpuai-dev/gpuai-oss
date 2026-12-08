@@ -1,8 +1,6 @@
-// Plan 31-01 scaffold (TMPL-05 provider custom-image gate). Plan 06 landed
-// SupportsCustomImage and removed the wave-gating build tag, so this runs as
-// part of `go test ./...`.
+// Tests for the provider custom-image gate (SupportsCustomImage).
 //
-// The template GPU-eligibility / auto-select path (TMPL-04) is exercised
+// The template GPU-eligibility / auto-select path is exercised
 // end-to-end against the real engine in engine_template_autoselect_test.go —
 // SelectProviderCandidates filters the per-provider provider.GPUOffering set by
 // the template's VRAM floor and composes with this custom-image gate. (The
@@ -23,8 +21,7 @@ func TestSupportsCustomImage(t *testing.T) {
 		{"generic", true},
 		// marketco honors DockerImage natively (adapter default-images otherwise) —
 		// leaving it out of the allow-list made certified/framework launches on
-		// marketco silently boot the stock pytorch 2.4.1 default (live-caught
-		// 2026-07-16 on demo: certified:pytorch@2.13 → torch 2.4.1+cu124).
+		// marketco silently boot the adapter's stock pytorch default.
 		{"marketco", true},
 		{"vmimageco", false},
 		{"fixedimageco", false},

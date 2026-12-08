@@ -105,7 +105,7 @@ func TestIdempotency_NoHeaderPassesThrough(t *testing.T) {
 	}
 }
 
-// TestIdempotency_NilDepsWithHeaderPassesThrough — WR-12: a nil deps wiring
+// TestIdempotency_NilDepsWithHeaderPassesThrough — a nil deps wiring
 // with a customer-supplied Idempotency-Key header must pass through as a
 // no-op, NOT dereference the nil interface (customer-triggerable panic).
 func TestIdempotency_NilDepsWithHeaderPassesThrough(t *testing.T) {

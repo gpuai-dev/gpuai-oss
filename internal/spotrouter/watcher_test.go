@@ -339,7 +339,7 @@ func TestWatcher_OnEventCallbackFires(t *testing.T) {
 	}
 }
 
-// --- GPU-45: instance.failed webhook emission on spot reclaim ---
+// --- instance.failed webhook emission on spot reclaim ---
 
 // recordingFailedSink records InstanceFailed calls (the watcher's webhook seam).
 type recordingFailedSink struct {

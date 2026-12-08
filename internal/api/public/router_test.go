@@ -11,8 +11,8 @@ import (
 
 // TestRegisterPublicRoutes_Health asserts that the stub /v1/health endpoint
 // is wired and returns the expected JSON shape. This is the smallest
-// possible end-to-end test that the public mux is reachable; Wave 3+
-// plans replace this with real handler tests.
+// possible end-to-end test that the public mux is reachable; the
+// handler tests cover the real routes.
 func TestRegisterPublicRoutes_Health(t *testing.T) {
 	mux := http.NewServeMux()
 	public.RegisterPublicRoutes(mux, public.PublicDeps{})

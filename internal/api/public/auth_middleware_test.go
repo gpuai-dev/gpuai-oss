@@ -23,7 +23,7 @@ type stubLookup struct {
 	row     *db.APIKey
 	err     error
 	touched atomic.Int64
-	// role / roleErr drive GetUserRoleByUserID (Phase 39, SEC-01). Zero
+	// role / roleErr drive GetUserRoleByUserID. Zero
 	// values ("", nil) exercise the middleware's fail-closed "member"
 	// fallback; tests set role explicitly to assert propagation.
 	role    string
@@ -116,7 +116,7 @@ func TestApiKeyAuth_HappyPath(t *testing.T) {
 			LastUsedAt: nil,
 		},
 	}
-	stub.role = "admin" // assert DB-role propagation (SEC-01)
+	stub.role = "admin" // assert DB-role propagation
 	var seen *public.APIKey
 	h := public.ApiKeyAuthMiddleware(stub)(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		seen = public.APIKeyFromContext(r.Context())
@@ -226,7 +226,7 @@ func TestRequireScope_Denies(t *testing.T) {
 	}
 }
 
-// TestApiKeyAuth_RoleLookupFailsClosedToMember pins T-39-07: a role-lookup
+// TestApiKeyAuth_RoleLookupFailsClosedToMember pins a role-lookup
 // error (DB hiccup or missing users row) must NOT 500 — auth succeeds and
 // the caller is degraded to "member" (least privilege, never escalation).
 func TestApiKeyAuth_RoleLookupFailsClosedToMember(t *testing.T) {

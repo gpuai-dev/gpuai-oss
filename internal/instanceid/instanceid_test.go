@@ -10,11 +10,10 @@ func TestParse(t *testing.T) {
 	}{
 		// Canonical "gpu-<8hex>" — the real format provision.generateInstanceID
 		// mints and every adapter sets as the upstream Name. Returns the FULL id
-		// (with prefix). These are the real IDs from the 2026-06-19 zombie
-		// incident.
-		{"gpu-207db644", "gpu-207db644", true},
-		{"gpu-28318f2b", "gpu-28318f2b", true},
-		{"gpu-aab975c5", "gpu-aab975c5", true},
+		// (with prefix).
+		{"gpu-0a1b2c3d", "gpu-0a1b2c3d", true},
+		{"gpu-4e5f6a7b", "gpu-4e5f6a7b", true},
+		{"gpu-8c9d0e1f", "gpu-8c9d0e1f", true},
 
 		// Hex boundary values.
 		{"gpu-deadbeef", "gpu-deadbeef", true},
@@ -22,12 +21,12 @@ func TestParse(t *testing.T) {
 		{"gpu-ffffffff", "gpu-ffffffff", true},
 
 		// Uppercase normalizes to lowercase (a provider may upcase the Name).
-		{"GPU-207DB644", "gpu-207db644", true},
+		{"GPU-0A1B2C3D", "gpu-0a1b2c3d", true},
 
 		// Surrounding whitespace tolerated.
-		{"  gpu-207db644 \n", "gpu-207db644", true},
+		{"  gpu-0a1b2c3d \n", "gpu-0a1b2c3d", true},
 
-		// Foreign / malformed names — MUST NOT parse as ours (WR-04).
+		// Foreign / malformed names — MUST NOT parse as ours.
 		{"", "", false},
 		{"my-experiment", "", false},
 		{"team-pod-001", "", false},
@@ -35,11 +34,11 @@ func TestParse(t *testing.T) {
 		{"gpu-1234567", "", false},          // 7 hex — too short
 		{"gpu-123456789", "", false},        // 9 hex — too long
 		{"gpu-deadbeeg", "", false},         // 'g' is not hex
-		{"gpu-207db64", "", false},          // 11 chars total
-		{"207db644", "", false},             // missing "gpu-" prefix
-		{"gpu-207db644-extra", "", false},   // trailing junk
-		{"job-gpu-207db644", "", false},     // embedded, not a clean prefix
-		{"gpu-207db644 gpu-aab", "", false}, // wrong length / two tokens
+		{"gpu-0a1b2c3", "", false},          // 11 chars total
+		{"0a1b2c3d", "", false},             // missing "gpu-" prefix
+		{"gpu-0a1b2c3d-extra", "", false},   // trailing junk
+		{"job-gpu-0a1b2c3d", "", false},     // embedded, not a clean prefix
+		{"gpu-0a1b2c3d gpu-aab", "", false}, // wrong length / two tokens
 
 		// The old UUID forms — never minted; accepting them let a foreign
 		// UUID-named VM parse as ours. Now rejected.
@@ -74,7 +73,7 @@ func TestTagFor(t *testing.T) {
 func TestFormatUpstreamNameAndOwnedHere(t *testing.T) {
 	defer SetLocalEnv("") // restore the package default for other tests
 
-	const id = "gpu-207db644"
+	const id = "gpu-0a1b2c3d"
 
 	// Development (untagged): names are bare, only bare names are owned, and a
 	// foreign env's tagged name is NOT ours.

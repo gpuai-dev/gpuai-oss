@@ -9,9 +9,9 @@ import (
 // TestOperationInsertSQLArity pins the column/expression parity of
 // operationInsertSQL.
 //
-// This exists because of a real merge defect: phase 86 added the
-// caller-supplied `operation_id` column (plan 86-20) and separately changed
-// the api_key_id binding to allow NULL (plan 86-22). Merged, the column list
+// This exists because of a real merge defect: one change added the
+// caller-supplied `operation_id` column and another changed
+// the api_key_id binding to allow NULL. Merged, the column list
 // grew to six while the VALUES list still held five expressions, so `kind`
 // silently lost its placeholder and every CreateOperation raised
 //

@@ -1,9 +1,6 @@
-// Catalog load/validate/reload tests (Plan 31-01 scaffold, enforcing as of
-// Plan 31-02 which landed internal/template/catalog/catalog.go +
-// embed.go). The wave-pending build tag was removed once the production code
-// existed, turning these tests from dormant to enforcing.
+// Catalog load/validate/reload tests.
 //
-// References (Wave 1 production symbols this file pins):
+// References (production symbols this file pins):
 //   - catalog.Load([]byte) (*Catalog, error)   — mirrors inference/catalog.Load
 //   - (*Catalog).Get(id) (*TemplateSpec, bool)
 //   - (*Catalog).List() []*TemplateSpec
@@ -89,7 +86,7 @@ func TestLoad_Valid(t *testing.T) {
 	if a1.Kind != "service" || a1.Status != "" {
 		t.Errorf("automatic1111: kind=%q status=%q; want service/\"\"", a1.Kind, a1.Status)
 	}
-	// The 2026-06 hub expansion: every new entry is a live deployable service.
+	// The expanded hub entries: each is a live deployable service.
 	for _, id := range []string{
 		"ollama", "open-webui", "sglang", "text-generation-webui",
 		"invokeai", "swarmui", "kohya-ss", "ai-toolkit", "llama-factory",
@@ -198,7 +195,7 @@ func TestLoad_RejectsMultiplePrimaryPorts(t *testing.T) {
 // TestLoad_RejectsReservedEnvKey asserts a template declaring an env key
 // reserved by the GPU.ai bootstrap (GPUAI_* / PUBLIC_KEY) is rejected at Load,
 // rather than the colliding key being silently dropped at deploy time when the
-// provider adapter merges the internal vars with "internal wins" (MD-05).
+// provider adapter merges the internal vars with "internal wins".
 func TestLoad_RejectsReservedEnvKey(t *testing.T) {
 	for _, key := range []string{"GPUAI_INSTANCE_ID", "GPUAI_CALLBACK_URL", "PUBLIC_KEY"} {
 		raw := []byte(`{
@@ -274,7 +271,7 @@ func TestLoad_RejectsMutableImageTag(t *testing.T) {
 	}
 
 	for _, bad := range []string{
-		"ghcr.io/gpuai-dev/comfyui:2026-09", // the live shape before this rule
+		"ghcr.io/gpuai-dev/comfyui:2026-09", // mutable monthly date tag
 		"ghcr.io/gpuai-dev/comfyui:latest",
 		"ghcr.io/gpuai-dev/comfyui@sha256:abc", // digest present but not 64 hex
 		"ghcr.io/gpuai-dev/comfyui",            // no tag at all

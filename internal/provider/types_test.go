@@ -4,11 +4,11 @@ import "testing"
 
 // TestInstanceTier_Reserved pins that TierReserved exists as a first-class
 // tier constant with the canonical string value "reserved". This is the
-// front door for reserved-cluster routing — the engine (Plan 30-03)
+// front door for reserved-cluster routing — the engine
 // branches on Tier == TierReserved to dispatch to the reservation slot
 // allocator instead of the spot/on-demand provider path.
 //
-// Plan 30-04 RED gate: this test must fail before TierReserved is added.
+// The test fails if TierReserved is removed or renamed.
 func TestInstanceTier_Reserved(t *testing.T) {
 	if string(TierReserved) != "reserved" {
 		t.Fatalf("TierReserved: got %q, want %q", string(TierReserved), "reserved")

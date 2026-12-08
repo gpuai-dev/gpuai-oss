@@ -145,8 +145,8 @@ send_callback() {
 FRP_VERSION="{{.FRPVersion}}"
 FRP_TARBALL="frp_${FRP_VERSION}_linux_amd64.tar.gz"
 
-# Fast path -- image-baked frpc. Some container runtimes (live-diagnosed
-# 2026-09-08) forbid making a runtime-delivered file
+# Fast path -- image-baked frpc. Some container runtimes
+# forbid making a runtime-delivered file
 # executable: chmod is denied and even invoking through the dynamic loader
 # (ld-linux ./frpc) returns EACCES, so a DOWNLOADED frpc can never run. The
 # GPU.ai certified base image bakes frpc at /usr/local/bin/frpc as an
@@ -191,7 +191,7 @@ FRPC_URLS=(
 )
 
 # Work under /var/tmp (rootfs), NOT /tmp: some container runtimes
-# (live-diagnosed 2026-08-12) give /tmp exec-denied/perm-broken
+# give /tmp exec-denied/perm-broken
 # semantics — tar exits non-zero and the extracted frpc cannot even be
 # stat'd — while the root overlay behaves normally. tar runs OUTSIDE the
 # && chain with ownership/permission flags because sandboxed runtimes can
@@ -251,7 +251,7 @@ localIP = "127.0.0.1"
 {{- if and .CertifiedImage (eq .DeploymentType "vm")}}
 # Certified VM: customer SSH terminates inside the gpuai-certified container
 # (published on loopback :2222 in section 7b); host sshd keeps :22 for
-# provider rescue access (GPU-57).
+# provider rescue access.
 localPort = 2222
 {{- else}}
 localPort = 22
@@ -478,7 +478,7 @@ rm -f /etc/update-motd.d/* 2>/dev/null || true
 rm -f /etc/motd.d/* 2>/dev/null || true
 rm -f /etc/legal 2>/dev/null || true
 
-# GPU-62: neutralize the sshd PRE-AUTH banner. This is a separate channel from
+# Neutralize the sshd PRE-AUTH banner. This is a separate channel from
 # /etc/motd (which is post-login): some providers serve a welcome text via
 # sshd's Banner directive, printed before the shell ever runs, so none of the
 # MOTD scrubbing above touches it. It reaches the customer over the FRP tunnel
@@ -538,7 +538,7 @@ MOTDEOF
 # 7. NVIDIA Driver Verification
 # ============================================================
 GPU_INFO=""
-# Phase 63 env-report fields (empty-string on paths where not applicable). All
+# Env-report fields (empty-string on paths where not applicable). All
 # three ready/fail callbacks below carry these so the server can record the
 # actual boot environment (driver_version, cuda_version, certified image digest,
 # container status).
@@ -560,7 +560,7 @@ fi
 
 {{if eq .DeploymentType "vm"}}
 # ============================================================
-# 7b. Certified Environment Normalization (Phase 63, DeploymentType=vm)
+# 7b. Certified Environment Normalization (DeploymentType=vm)
 # ============================================================
 # On a VM we bootstrap the machine. Two sub-modes:
 #   - Raw VM (NOT CertifiedImage): driver-floor gate ONLY. The host stays
@@ -570,14 +570,13 @@ fi
 #     container-runtime + GPU-toolkit install, then a launch of the
 #     server-pinned digest image. SSH is exposed into the container.
 # Container-native (DeploymentType=container) renders NONE of this block -- the
-# provider runs our image natively and nesting a container runtime is forbidden
-# (Pitfall 1 / T-63-05).
+# provider runs our image natively and nesting a container runtime is forbidden.
 {{if .DriverFloor}}
 # --- Driver-floor gate (both raw and certified VMs) ---
 # Compare the host driver against the certified floor using `sort -V` (version
 # sort). If the host is below the floor, attempt an idempotent distro driver
 # install, re-check, and on persistent failure exit with a distinct non-zero
-# code so the boot fails fast inside the 10-minute provision window (T-63-03)
+# code so the boot fails fast inside the 10-minute provision window
 # rather than silently running under an unsupported driver.
 DRIVER_FLOOR="{{.DriverFloor}}"
 driver_meets_floor() {
@@ -634,14 +633,13 @@ if ! dpkg -s nvidia-container-toolkit &>/dev/null; then
     systemctl restart docker 2>/dev/null || true
 fi
 # certified_gpu_live proves the GPU is usable INSIDE the container, not just on
-# the host (GPU-76). A certified customer who selected a GPU environment and got
+# the host. A certified customer who selected a GPU environment and got
 # a running container whose every CUDA call fails is worse off than a failed
 # launch -- and the failure is silent, because the host's own nvidia-smi is
 # perfect. Returns 0 when the container can enumerate GPUs, 1 when it cannot.
 certified_gpu_live() {
     # Gate on the section-7 host detection: a certified VM on a host with no GPU
-    # has no in-container GPU to prove, and must never fail on this check
-    # (T-q76-03).
+    # has no in-container GPU to prove, and must never fail on this check.
     if ! { command -v nvidia-smi >/dev/null 2>&1 && [ "$GPU_INFO" != "nvidia-smi not found" ]; }; then
         return 0
     fi
@@ -682,12 +680,11 @@ echo "[GPU.ai] Pulling certified image ${PINNED_IMAGE}..."
 # layer pull finishes well inside 10 minutes on datacenter links.
 timeout 600 docker pull "$PINNED_IMAGE" 2>/dev/null || true
 # Publish the container's sshd on loopback :2222 only -- host sshd owns :22
-# (restarted in section 3), so a host-wide publish of :22 could never bind
-# (GPU-57).
+# (restarted in section 3), so a host-wide publish of :22 could never bind.
 # The FRP SSH proxy (section 2) targets 127.0.0.1:2222, so the authenticated
 # tunnel is the ONLY route in; the VM's public IP never exposes it.
 DOCKER_RUN_ERR=/var/log/gpuai-certified-run.err
-# GPU-76: `--gpus all` ALONE is not enough on a systemd + cgroup-v2 host.
+# `--gpus all` ALONE is not enough on a systemd + cgroup-v2 host.
 # The nvidia hook grants the container's GPU access by writing device-cgroup
 # entries that are NOT part of the container's own device policy, so the next
 # time systemd reconciles that scope -- ANY unit-state change, and THIS script
@@ -698,7 +695,7 @@ DOCKER_RUN_ERR=/var/log/gpuai-certified-run.err
 # with "Failed to initialize NVML: Unknown Error".
 # Declaring the device nodes with --device makes the permission part of the
 # container's declared devices, which docker/systemd re-apply across reloads.
-# Live A/B on a supplier RTX A6000 (2026-09-01; driver 580.126.09,
+# A/B on an RTX A6000 (driver 580.126.09,
 # toolkit 1.18.1, docker 29.1.5, cgroup v2 + systemd driver): `--gpus all`
 # alone lost the GPU on the FIRST daemon-reload; `--gpus all` + these --device
 # flags survived repeated reloads and unit churn.
@@ -724,7 +721,7 @@ CONTAINER_ID=$(docker run -d --gpus all $GPU_DEVICE_FLAGS --restart unless-stopp
     -e SSH_AUTHORIZED_KEYS="$(cat /root/.ssh/authorized_keys 2>/dev/null)" \
     "$PINNED_IMAGE" 2>"$DOCKER_RUN_ERR" || echo "")
 # Liveness, not existence: docker run -d prints an ID even when the container
-# fails to START (GPU-57) -- e.g. a port bind conflict leaves it "created"
+# fails to START -- e.g. a port bind conflict leaves it "created"
 # forever, and --restart unless-stopped never rescues a never-started
 # container. Poll for status=running with a short window to absorb slow
 # entrypoints. Deliberately NOT gated on $CONTAINER_ID: a re-run against an
@@ -744,8 +741,8 @@ if [ "$DOCKER_UP" = true ]; then
     # still unreachable to the customer until the keys are installed.
     # Reachable-but-unauthenticatable must not publish healthy: a failed
     # install drops to the same loud-failure branch as a dead container.
-    # KEYLESS carve-out: a keyless launch (web-console-only access, allowed
-    # since 2026-09) legitimately ships an EMPTY authorized_keys — skip the
+    # KEYLESS carve-out: a keyless launch (web-console-only access)
+    # legitimately ships an EMPTY authorized_keys — skip the
     # install without demoting DOCKER_UP; the host-side ttyd console (with
     # `docker exec gpuai-certified bash` from there) is the access path.
     if ! docker exec gpuai-certified sh -c '[ -z "$SSH_AUTHORIZED_KEYS" ] || { mkdir -p /root/.ssh && printf "%s\n" "$SSH_AUTHORIZED_KEYS" > /root/.ssh/authorized_keys && chmod 700 /root/.ssh && chmod 600 /root/.ssh/authorized_keys; }'; then
@@ -756,7 +753,7 @@ fi
 if [ "$DOCKER_UP" = true ]; then
     # Running + reachable is not enough for a GPU environment: prove NVML works
     # inside the container. A failure demotes DOCKER_UP into the same loud
-    # branch as a dead container (GPU-76 extends the GPU-57 idiom).
+    # branch as a dead container (liveness, not existence).
     if ! certified_gpu_live; then
         DOCKER_UP=false
     fi
@@ -783,13 +780,13 @@ fi
 {{end}}
 {{if .CustomerImageRef}}
 # ============================================================
-# 7c. Customer Image Workload (custom images Phase 3)
+# 7c. Customer Image Workload
 # ============================================================
 # Docker-run the customer's DIGEST-PINNED image beside the host's sshd +
 # tunnel — the SSH contract on VM capacity: the host is the management plane
 # (SSH lands here), the customer container is the workload (inspect it with
 # `docker logs gpuai-workload` / `docker exec`). Install + GPU-device +
-# liveness idioms mirror the certified block above (GPU-57/76) — duplicated
+# liveness idioms mirror the certified block above — duplicated
 # deliberately rather than restructuring that hardened path. Typed failures:
 # exit 92 = image pull failed, exit 93 = workload failed to start — both
 # after a docker_up=false callback so the server never publishes a healthy
@@ -823,7 +820,7 @@ if ! timeout 600 docker pull "$CUSTOMER_IMAGE" 2>/var/log/gpuai-workload-pull.er
     # Distinct exit code: customer image pull failed (auth/network/registry).
     exit 92
 fi
-# GPU-76: declared --device flags so systemd unit churn can't drop GPU access.
+# Declared --device flags so systemd unit churn can't drop GPU access.
 nvidia-modprobe -u -c=0 2>/dev/null || true
 GPU_DEVICE_FLAGS=""
 for _gpudev in /dev/nvidia* /dev/nvidia-caps/*; do
@@ -863,7 +860,7 @@ if [ ${#GPUAI_ENTRY[@]} -gt 0 ]; then
     GPUAI_ARGS=("${GPUAI_ENTRY[@]:1}" "${GPUAI_ARGS[@]}")
 fi
 docker run "${GPUAI_RUN_FLAGS[@]}" "$CUSTOMER_IMAGE" "${GPUAI_ARGS[@]}" 2>/var/log/gpuai-workload-run.err || true
-# Liveness, not existence (the GPU-57 idiom): poll for status=running.
+# Liveness, not existence: poll for status=running.
 WORKLOAD_UP=false
 WORKLOAD_DEADLINE=$(( $(date +%s) + 45 ))
 while [ "$(date +%s)" -lt "$WORKLOAD_DEADLINE" ]; do
@@ -925,7 +922,7 @@ APTEOF
 # only for service templates (preserves raw-instance behavior).
 APP_READY=true
 {{if .AppPort}}
-# The curated fat image bakes the app start at /gpuai/start-app.sh (Pitfall 1:
+# The curated fat image bakes the app start at /gpuai/start-app.sh (note:
 # dockerArgs shadows the image CMD, so the bootstrap must launch the app).
 if [ -x /gpuai/start-app.sh ]; then
     echo "[GPU.ai] Starting app via /gpuai/start-app.sh..."
@@ -967,7 +964,7 @@ if [ "$FRPC_DOWNLOADED" = true ]; then
 fi
 echo "[GPU.ai] Tunnel reachability: TUNNEL_UP=${TUNNEL_UP}"
 {{if and .CertifiedImage (eq .DeploymentType "vm")}}
-# GPU-76 re-check, immediately before the callback that PUBLISHES this instance
+# GPU liveness re-check, immediately before the callback that PUBLISHES this instance
 # as healthy. Everything between the container start and here can revoke the
 # container's GPU (section 8 stops/disables/removes unattended-upgrades, which
 # makes systemd reconcile the container scope's device policy). The --device
@@ -1013,7 +1010,7 @@ workload_python() {
 # ============================================================
 # 8b. Startup GPU compute check
 # ============================================================
-# nvidia-smi only proves NVML answers. Two failures customers hit pass it: a
+# nvidia-smi only proves NVML answers. Two real failures pass it: a
 # host whose nvidia-uvm path is broken (cuInit 999, every CUDA call fails) and
 # a framework build with no kernels for the GPU's architecture. This runs a
 # real kernel on every GPU through the CUDA driver (PTX, so no toolkit or
@@ -1234,7 +1231,7 @@ send_callback "{\"gpu_info\": \"${GPU_INFO}\", \"tunnel_up\": \"${TUNNEL_UP}\", 
 {{- end}}
 
 {{if .AppPort}}
-# MD-03: if the app was NOT ready within the initial deadline, the callback above
+# If the app was NOT ready within the initial deadline, the callback above
 # reported app_ready=false and the server-side gate (handlers_internal.go) left
 # the instance in "booting" WITHOUT transitioning -- by design, expecting a later
 # re-POST. Implement that re-POST: keep probing the app in the BACKGROUND and,
@@ -1268,7 +1265,7 @@ if [ "$APP_READY" != "true" ]; then
 fi
 {{end}}
 
-# RAWREADY late re-POST (mirror of MD-03 for the tunnel signal). Arms in two
+# RAWREADY late re-POST (mirror of the app-ready re-poll for the tunnel signal). Arms in two
 # cases: (a) the tunnel was NOT reachable within the initial 90s -- the
 # callback above carried tunnel_up=false and the server left the instance in
 # "booting" by design, expecting a later re-POST once frpc (supervised, so it
@@ -1298,9 +1295,9 @@ fi
 
 {{if .TelemetryURL}}
 # ============================================================
-# 9b. Recurring GPU telemetry sampler (TELEM-01)
+# 9b. Recurring GPU telemetry sampler
 # ============================================================
-# cloud-init runs this script ONCE (RESEARCH Pitfall 5), so a one-shot line
+# cloud-init runs this script ONCE, so a one-shot line
 # would sample only at boot. Run a backgrounded while-loop that samples
 # nvidia-smi every 2 min and POSTs util/VRAM/power to the telemetry ingest
 # endpoint, supervised like frpc (systemd unit on VMs, respawn loop in
@@ -1365,7 +1362,7 @@ fi
 
 {{if .CustomStartB64}}
 # ============================================================
-# 9c. Custom Image Workload (custom-images Phase 1)
+# 9c. Custom Image Workload
 # ============================================================
 # Launch the customer image's own ENTRYPOINT/CMD (captured server-side by the
 # registry pre-flight and rendered into a quoted exec script) now that sshd,
@@ -1374,7 +1371,7 @@ fi
 # crashing workload never takes down the tunnel; its output lands in
 # /var/log/gpuai-entrypoint.log for the customer to inspect over SSH.
 # Container mode only: on a VM this script is root on the HOST, where the
-# customer workload must not run (that is Phase 3's docker-run path).
+# customer workload must not run (that is section 7c's docker-run path).
 if [ "$IS_CONTAINER" = true ]; then
     echo "{{.CustomStartB64}}" | base64 -d > /usr/local/bin/gpuai-image-entrypoint.sh
     chmod +x /usr/local/bin/gpuai-image-entrypoint.sh

@@ -13,10 +13,10 @@ import (
 	"github.com/gpuai-dev/gpuai-oss/internal/provider"
 )
 
-// The two supplier-unfunded strings customers actually saw on 2026-09-22.
+// The two supplier-unfunded error shapes the engine can produce.
 const (
-	prodMarketUnfunded = `provision: all providers failed (last: marketco): create instance: HTTP 400: {"error":"insufficient_credit","msg":"Your account lacks credit; see the billing page."}`
-	prodPodUnfunded    = `provision: all providers failed (last: podco): create pod: graphql error: Your account balance is too low to rent a pod`
+	marketUnfunded = `provision: all providers failed (last: marketco): create instance: HTTP 400: {"error":"insufficient_credit","msg":"Your account lacks credit; see the billing page."}`
+	podUnfunded    = `provision: all providers failed (last: podco): create pod: graphql error: Your account balance is too low to rent a pod`
 )
 
 func TestCustomerFailureMessageFromText_Classes(t *testing.T) {
@@ -26,8 +26,8 @@ func TestCustomerFailureMessageFromText_Classes(t *testing.T) {
 		wantClass FailureClass
 		wantMsg   string // "" = don't pin the exact sentence
 	}{
-		{"marketco insufficient_credit", prodMarketUnfunded, FailureSupplierUnfunded, MsgSupplierUnfunded},
-		{"podco balance too low", prodPodUnfunded, FailureSupplierUnfunded, MsgSupplierUnfunded},
+		{"marketco insufficient_credit", marketUnfunded, FailureSupplierUnfunded, MsgSupplierUnfunded},
+		{"podco balance too low", podUnfunded, FailureSupplierUnfunded, MsgSupplierUnfunded},
 		{"typed unfunded sentinel text", "provision: all providers failed (last: vmco): supplier account unfunded", FailureSupplierUnfunded, MsgSupplierUnfunded},
 		{"http 402", "create instance: HTTP 402: payment required", FailureSupplierUnfunded, MsgSupplierUnfunded},
 		{"no capacity", "provision: all providers failed (last: marketco): " + provider.ErrNoCapacity.Error(), FailureCapacity, MsgCapacity},
@@ -65,13 +65,13 @@ func TestCustomerFailureMessage_TypedPriceError(t *testing.T) {
 	if class, _ := CustomerFailureMessage(nil); class != FailureGeneric {
 		t.Fatalf("nil err: got %q", class)
 	}
-	if class, msg := CustomerFailureMessage(errors.New(prodMarketUnfunded)); class != FailureSupplierUnfunded || msg != MsgSupplierUnfunded {
+	if class, msg := CustomerFailureMessage(errors.New(marketUnfunded)); class != FailureSupplierUnfunded || msg != MsgSupplierUnfunded {
 		t.Fatalf("unfunded: got %q %q", class, msg)
 	}
 }
 
 // The unfunded sentence must say it is NOT the customer's balance — the whole
-// point of the 2026-09-22 fix.
+// point of the dedicated message.
 func TestMsgSupplierUnfunded_SaysNotYourBalance(t *testing.T) {
 	if !strings.Contains(MsgSupplierUnfunded, "not your balance") {
 		t.Fatalf("unfunded message lost its reassurance: %q", MsgSupplierUnfunded)

@@ -25,10 +25,10 @@ func (s *rescueCapableStub) SupportsBootRescue() bool { return true }
 
 // --- detector ---
 
-// TestBootStallDetector_TunnelStall — Mode A of the 2026-08-04
-// characterization: the container reaches "running" in seconds but the
-// bootstrap never phones home. The verdict must fire only after the full
-// tunnel-stall window measured from the FIRST running sighting.
+// TestBootStallDetector_TunnelStall — Mode A (tunnel stall): the container
+// reaches "running" in seconds but the bootstrap never phones home. The verdict
+// must fire only after the full tunnel-stall window measured from the FIRST
+// running sighting.
 func TestBootStallDetector_TunnelStall(t *testing.T) {
 	t0 := time.Now()
 	d := newBootStallDetector(8*time.Minute, 5*time.Minute, t0)
@@ -75,7 +75,7 @@ func TestBootStallDetector_ProgressingPullNotKilled(t *testing.T) {
 	t0 := time.Now()
 	d := newBootStallDetector(8*time.Minute, 5*time.Minute, t0)
 
-	// 13 minutes of polls, detail advancing every 45s (as observed live).
+	// 13 minutes of polls, detail advancing every 45s.
 	for i := 0; i < 18; i++ {
 		now := t0.Add(time.Duration(i) * 45 * time.Second)
 		st := &provider.InstanceStatus{
@@ -89,12 +89,11 @@ func TestBootStallDetector_ProgressingPullNotKilled(t *testing.T) {
 }
 
 // TestBootStallDetector_SilentUnpackNotKilled replays the shape of a healthy
-// marketplace boot measured on 2026-10-07 (RTX 4090, Vietnam): the last layer reports
-// "Pull complete" at 37 s, the status message then stays the same for 329 s
-// while docker unpacks the 6.3 GB certified image, and the container runs at
-// 579 s. A 5-minute window killed it at 342 s; the default must not (the
-// longest healthy silence in that sample of 40 boots was 417 s). A host whose
-// message stays frozen past the default is still judged stalled.
+// marketplace boot: the last layer reports "Pull complete" at 37 s and the
+// status message then stays the same for 329 s while docker unpacks a large
+// certified image. A 5-minute window would kill that boot; the default must
+// not. A host whose message stays frozen past the default is still judged
+// stalled.
 func TestBootStallDetector_SilentUnpackNotKilled(t *testing.T) {
 	t0 := time.Now()
 	d := newBootStallDetector(8*time.Minute, config.DefaultProvisionPullStallAfter, t0)
@@ -464,11 +463,11 @@ func TestAttemptBootRescue_ExplicitCapStillHonored(t *testing.T) {
 	}
 }
 
-// TestAttemptBootRescue_CheaperBuyRebindsLower — GPU-78 at the rescue site.
+// TestAttemptBootRescue_CheaperBuyRebindsLower — the bill follows the buy, at the rescue site.
 // The replacement offering QUOTES $2.00 but the ask the adapter actually bought
 // costs $1.20. The rebind must persist retail of what we paid, not retail of
 // the stale quote — the same min() discipline Provision's persist site applies,
-// or the overbilling simply survives via rescues.
+// or a rescue would bill a quote that was never paid.
 func TestAttemptBootRescue_CheaperBuyRebindsLower(t *testing.T) {
 	var reboundPrice, reboundUpstream float64
 	freshRow := &db.Instance{
@@ -503,7 +502,7 @@ func TestAttemptBootRescue_CheaperBuyRebindsLower(t *testing.T) {
 }
 
 // TestAttemptBootRescue_UnreportedCostKeepsQuotedRetail — the other half of the
-// GPU-78 rescue guard: an adapter that reports no per-instance charge must
+// rescue re-pricing guard: an adapter that reports no per-instance charge must
 // re-bind at the replacement's quoted retail exactly as before, never at zero.
 func TestAttemptBootRescue_UnreportedCostKeepsQuotedRetail(t *testing.T) {
 	var reboundPrice float64
@@ -535,7 +534,7 @@ func TestAttemptBootRescue_UnreportedCostKeepsQuotedRetail(t *testing.T) {
 }
 
 // TestAttemptBootRescue_ViewedPriceDoesNotVetoRescue — the viewed card price
-// (GPU-78) gates the LAUNCH, not the recovery. A rescue is already bounded by
+// gates the LAUNCH, not the recovery. A rescue is already bounded by
 // the persisted retail the customer is paying, so letting a stale card price
 // veto it would trade a working instance for a dead one over a number that
 // changes nothing about the bill.
@@ -567,7 +566,7 @@ func TestAttemptBootRescue_ViewedPriceDoesNotVetoRescue(t *testing.T) {
 
 // TestProgressStatus_RescueArmed_NonCapableProvider — arming a rescue on a
 // provider WITHOUT the capability changes nothing: the timeout path behaves
-// exactly as the historical BLOCK-04 contract (terminate, then error).
+// exactly as the plain timeout contract (terminate, then error).
 func TestProgressStatus_RescueArmed_NonCapableProvider(t *testing.T) {
 	var events []string
 	stub := &stubProvider{
@@ -609,7 +608,7 @@ func TestProgressStatus_RescueArmed_NonCapableProvider(t *testing.T) {
 	}
 }
 
-// --- rescue audit event (GPU-89) ---
+// --- rescue audit event ---
 
 // TestRescueEventMetadata — the audit row's whole value is the BEFORE/AFTER
 // pair: post-rebind the instances row describes only the replacement, so the
@@ -705,7 +704,7 @@ func TestRescueEventMetadata(t *testing.T) {
 // TestAttemptBootRescue_EmitsRescuedEvent — a successful rebind writes exactly
 // one 'rescued' audit row, scoped to the instance's org, carrying the
 // before/after metadata. Nothing is published to SSE/webhooks from here (the
-// event is admin-only, T-q89-01).
+// event is operator-only).
 func TestAttemptBootRescue_EmitsRescuedEvent(t *testing.T) {
 	var emitted []*db.InstanceEvent
 	fake := &fakeEngineDB{
@@ -774,7 +773,7 @@ func TestAttemptBootRescue_EventWriteFailureIsNonFatal(t *testing.T) {
 	}
 }
 
-// --- upstream-terminal failover (GPU-108) ---
+// --- upstream-terminal failover ---
 
 // failoverFixture builds the working set for the poll-loop failover tests: a
 // NON-rescue-capable provider whose upstream reports "error" (the live

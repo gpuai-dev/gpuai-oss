@@ -1,4 +1,4 @@
-// GPU-59: the instance web-console basic-auth password must be REDACTED by
+// The instance web-console basic-auth password must be REDACTED by
 // default from every public read surface. The only way to obtain it is the
 // explicit opt-in `GET /v1/instances/{id}?include=credentials` — the list
 // endpoint never honors the param, and invalid values are a 400
@@ -47,7 +47,7 @@ func seedCredentialInstance(instStore *stubInstanceStore, instID, user, pass str
 func TestGetInstance_RedactsPasswordByDefault(t *testing.T) {
 	const (
 		instID = "gpu-cred1"
-		pass   = "s3cret-gpu59"
+		pass   = "s3cret-pass"
 	)
 	instStore := newStubInstanceStore()
 	seedCredentialInstance(instStore, instID, "gpuai", pass)
@@ -68,7 +68,7 @@ func TestGetInstance_RedactsPasswordByDefault(t *testing.T) {
 	// The password — key and value — must be gone.
 	for _, leak := range []string{"app_password", pass} {
 		if strings.Contains(body, leak) {
-			t.Errorf("plain read leaked %q (GPU-59 never-again pin): %s", leak, body)
+			t.Errorf("plain read leaked %q (never-again pin): %s", leak, body)
 		}
 	}
 }
@@ -76,7 +76,7 @@ func TestGetInstance_RedactsPasswordByDefault(t *testing.T) {
 func TestGetInstance_IncludeCredentialsReturnsPassword(t *testing.T) {
 	const (
 		instID = "gpu-cred2"
-		pass   = "s3cret-gpu59-optin"
+		pass   = "s3cret-pass-optin"
 	)
 	instStore := newStubInstanceStore()
 	seedCredentialInstance(instStore, instID, "gpuai", pass)
@@ -96,7 +96,7 @@ func TestGetInstance_IncludeCredentialsReturnsPassword(t *testing.T) {
 func TestListInstances_NeverReturnsPassword(t *testing.T) {
 	const (
 		instID = "gpu-cred3"
-		pass   = "s3cret-gpu59-list"
+		pass   = "s3cret-pass-list"
 	)
 	instStore := newStubInstanceStore()
 	seedCredentialInstance(instStore, instID, "gpuai", pass)
@@ -115,7 +115,7 @@ func TestListInstances_NeverReturnsPassword(t *testing.T) {
 		}
 		for _, leak := range []string{"app_password", pass} {
 			if strings.Contains(body, leak) {
-				t.Errorf("list %s leaked %q (GPU-59 never-again pin): %s", target, leak, body)
+				t.Errorf("list %s leaked %q (never-again pin): %s", target, leak, body)
 			}
 		}
 	}

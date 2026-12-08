@@ -1,6 +1,6 @@
 package public
 
-// Registry-credential endpoints (custom images Phase 2): per-org private
+// Registry-credential endpoints for custom images: per-org private
 // registry logins, stored sealed (internal/registrycred) and referenced by id
 // from POST /v1/instances. The password crosses the wire exactly once — on
 // create — and is never returned by any read; list/create responses carry

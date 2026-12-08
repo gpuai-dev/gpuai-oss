@@ -310,7 +310,7 @@ func TestRerouteSpot_LandsOnCheapestSpot(t *testing.T) {
 	}
 }
 
-// TestRerouteSpot_CarriesAutoTerminateHours pins the GPU-60 reroute contract:
+// TestRerouteSpot_CarriesAutoTerminateHours pins the auto-terminate reroute contract:
 // a bounded spot instance that gets preempted must be replaced by a bounded
 // instance. Dropping the bound here would mean the PLATFORM launched the
 // unattended, unbounded instance the feature exists to prevent — the customer
@@ -345,7 +345,7 @@ func TestRerouteSpot_CarriesAutoTerminateHours(t *testing.T) {
 	got := fake.createdInstances[0].AutoTerminateHours
 	if got == nil {
 		t.Fatal("replacement instance has NO runtime bound — a preemption silently turned a " +
-			"bounded launch into an unbounded one, which is the GPU-60 incident")
+			"bounded launch into an unbounded one, which is what the bound exists to prevent")
 	}
 	if *got != hours {
 		t.Errorf("replacement auto_terminate_hours = %d, want %d", *got, hours)
@@ -407,7 +407,7 @@ func TestRerouteSpot_NoCapacityReturnsError(t *testing.T) {
 	}
 }
 
-// TestProvision_CustomImageSpotRefused pins the GPU-92 launch-time gate: a
+// TestProvision_CustomImageSpotRefused pins the launch-time gate: a
 // customer-image request on the spot tier fails with
 // ErrCustomImageSpotUnsupported before any provider is attempted or any row is
 // persisted — a preemption re-route cannot carry the image, so the shape is
@@ -442,7 +442,7 @@ func TestProvision_CustomImageSpotRefused(t *testing.T) {
 	}
 }
 
-// TestRerouteSpot_RefusesCustomEnvironment pins the GPU-92 reroute guard: a
+// TestRerouteSpot_RefusesCustomEnvironment pins the reroute guard: a
 // reclaimed instance whose row carries a custom image or a template id is NOT
 // re-placed from its GPU shape alone (that would boot a default-image
 // replacement and present it as the customer's instance). RerouteSpot fails

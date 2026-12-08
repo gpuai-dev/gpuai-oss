@@ -114,7 +114,7 @@ type AvailableOffering struct {
 	// cycle (~30s).
 	PartnerFeatured bool `json:"partner_featured"`
 	// OfferingID is an opaque, deterministic identifier for pinning an EXACT
-	// offering at launch (D-63-08: unavailable → explicit error, never a silent
+	// offering at launch (unavailable → explicit error, never a silent
 	// pricier substitute). It is derived from stable offering attributes, carries
 	// no provider identity, and survives the strip. Pre-field cache entries
 	// unmarshal to "" and self-heal within one poll cycle (~30s).
@@ -123,7 +123,7 @@ type AvailableOffering struct {
 	// raw_vm:<os> grammar (the launch OS picker), e.g. ["ubuntu-22.04",
 	// "ubuntu-24.04"]. Computed at cache-write from the provider name via the
 	// embedded manifest's vm_images map — the ids are OURS; the per-provider
-	// native image slugs stay server-side (D6 defense by omission, the
+	// native image slugs stay server-side (defense by omission, the
 	// capacity_class/deployment_type pattern). VM offerings only: container
 	// and unmapped-provider rows omit it (nil under omitempty). Pre-field cache
 	// entries unmarshal to nil and self-heal within one poll cycle (~30s).
@@ -140,7 +140,7 @@ type AvailableOffering struct {
 	// unknown, never as a number. It deliberately does NOT inherit StorageGB's
 	// 40 GB display fill: this field is a launch PROMISE, and a fabricated
 	// promise is precisely the bug the configurable-disk work exists to close
-	// (see the WR-03 note in ToAvailableOffering — the fill itself is removed
+	// (see the unreported-spec note in ToAvailableOffering — the fill itself is removed
 	// separately, after which the two agree).
 	//
 	// Carries no provider identity (just an integer), so it survives the
@@ -228,7 +228,7 @@ const (
 )
 
 // canonicalRegionMap maps native provider region labels to the canonical
-// sub-continental set defined in CONTEXT.md D-06.
+// sub-continental set listed below.
 //
 // Coverage:
 //   - Canonical labels (us-east, us-west, eu-east, ...) self-map, so an
@@ -239,19 +239,19 @@ const (
 //     names (Delhi, Mumbai, Bangalore, in capitalized and lowercase variants).
 //   - Vultr's native region ids (below).
 //
-// Pitfall 5 (RESEARCH.md): Bangalore is geographically south India; bucketed
+// Bangalore is geographically south India; it is bucketed
 // as india-south alongside Delhi/Noida for v1 since the canonical set is
 // sub-continental.
 //
-// D-06 canonical set: us-east, us-central, us-west, eu-east, eu-west,
+// Canonical set: us-east, us-central, us-west, eu-east, eu-west,
 // eu-north, asia-pacific, india-south, india-west, ca-central, sa-east,
-// me-central, unknown. (us-central split out of us-east 2026-07 for the
+// me-central, unknown. (us-central is separate from us-east and covers the
 // Texas, Illinois, Kansas, Dallas and Chicago locations.)
 var canonicalRegionMap = map[string]string{
 	// Already-canonical labels self-map.
 	"us-east":      "us-east",
 	"us-west":      "us-west",
-	"us-central":   "us-central", // terminal: central US is its own canonical bucket (split out of us-east per ops request, 2026-07)
+	"us-central":   "us-central", // terminal: central US is its own canonical bucket
 	"eu-east":      "eu-east",
 	"eu-west":      "eu-west",
 	"eu-north":     "eu-west",
@@ -307,7 +307,7 @@ var canonicalRegionMap = map[string]string{
 	"PL": "eu-east",
 
 	// Generic numbered datacenter labels. Central US buckets into the
-	// us-central terminal canonical (split out of us-east, 2026-07).
+	// us-central terminal canonical.
 	"us-central-1": "us-central",
 	"us-central-2": "us-central",
 	"us-central-3": "us-central",
@@ -318,7 +318,7 @@ var canonicalRegionMap = map[string]string{
 	// Indian city names.
 	"Delhi":     "india-south", // NCR/Delhi -> india-south
 	"Mumbai":    "india-west",
-	"Bangalore": "india-south", // Pitfall 5: south India bucketed as india-south for v1
+	"Bangalore": "india-south", // south India bucketed as india-south for v1
 	"delhi":     "india-south",
 	"mumbai":    "india-west",
 	"bangalore": "india-south",
@@ -326,7 +326,7 @@ var canonicalRegionMap = map[string]string{
 
 	// Vultr — native region ids (3-letter airport-style codes, the value
 	// POST /v2/instances takes, emitted verbatim as GPUOffering.Region).
-	// Full region list live-verified 2026-08-11 from GET /v2/regions; GPU
+	// The full region list comes from GET /v2/regions; GPU
 	// (vcg) plans today list only ewr/ord/atl/fra/sjc/nrt/sgp/blr, but the
 	// whole set is mapped so a region Vultr adds GPU stock to later lands in
 	// a canonical bucket instead of passing through unmapped. Bucketing
@@ -363,14 +363,14 @@ var canonicalRegionMap = map[string]string{
 	"syd": "asia-pacific", // Sydney
 	"mel": "asia-pacific", // Melbourne
 	"tlv": "asia-pacific", // Tel Aviv — me-central→asia-pacific precedent
-	"blr": "india-south",  // Bangalore (Pitfall 5: south India → india-south)
+	"blr": "india-south",  // Bangalore (south India → india-south)
 	"del": "india-south",  // Delhi NCR
 	"bom": "india-west",   // Mumbai
 	"sao": "us-east",      // São Paulo — sa-east precedent
 	"scl": "us-east",      // Santiago — sa-east precedent
 
 	// Identity entries — EVERY terminal canonical bucket must also be a KEY
-	// that self-maps (WR-04, Phase 58 review). Community suppliers declare
+	// that self-maps. Community suppliers declare
 	// regions as free text and are expected to use canonical labels; a
 	// declaration like "india-south" passes the IsCanonicalRegion gate (it is
 	// a VALUE) but, without a self-mapping key, Normalize would miss the map
@@ -406,9 +406,9 @@ var canonicalRegionSet = func() map[string]bool {
 // customer-routable bucket.
 //
 // This exists because Normalize passes UNMAPPED non-empty input through VERBATIM
-// (D-07 passthrough+warn) rather than collapsing it to RegionUnknown. A supplier-
+// (passthrough+warn) rather than collapsing it to RegionUnknown. A supplier-
 // declared junk region like "bobs-basement-austin" therefore normalizes to itself
-// and would surface unchecked — the community adapter (T-58-02) uses this helper
+// and would surface unchecked — the community adapter uses this helper
 // to fail closed on any region that is not a canonical bucket. RegionUnknown is
 // deliberately NOT a member: an empty/missing source region is a data-quality
 // signal, not a routable region.
@@ -426,28 +426,28 @@ func IsCanonicalRegion(name string) bool {
 const RegionUnknown = "unknown"
 
 // Normalize maps a native region label to the canonical sub-continental set
-// defined in CONTEXT.md D-06.
+// (see canonicalRegionMap).
 //
 // Lookup order:
-//  1. Empty input returns "unknown" (matches Phase 15-03 regionFromResult
+//  1. Empty input returns "unknown" (matches the engine's regionFromResult
 //     fallback behavior).
 //  2. Direct map hit — covers already-canonical labels (us-east, us-west, ...)
 //     and exact-match natives (Delhi, EU-RO, ewr, ...).
-//  3. Unmapped: emit slog.Warn (D-07 — surfaces gaps so ops can extend the
+//  3. Unmapped: emit slog.Warn (surfaces gaps so ops can extend the
 //     map) and return rawRegion unchanged so the catalog still lists it.
 //
 // Called from ToAvailableOffering (cache-write path) AND from
 // provision.SelectProviderCandidates (filter path) — single source of truth
-// so every provider flows through the same mapping (D-05).
+// so every provider flows through the same mapping.
 func Normalize(rawRegion, datacenterLocation, providerName string) string {
 	if rawRegion == "" {
 		return RegionUnknown
 	}
-	// D-05/D-06: direct canonical map hit.
+	// Direct canonical map hit.
 	if canonical, ok := canonicalRegionMap[rawRegion]; ok {
 		return canonical
 	}
-	// D-07: passthrough + warn — surfaces gaps for ops to extend the map.
+	// Passthrough + warn — surfaces gaps for ops to extend the map.
 	slog.Warn("unmapped native region",
 		"provider", providerName,
 		"raw_region", rawRegion,
@@ -486,30 +486,30 @@ func Normalize(rawRegion, datacenterLocation, providerName string) string {
 // markupPct exactly, for every provider — which is what makes the margin/loss
 // surfaces readable without reconciling list against invoice.
 //
-// The floor exists because the 2026-07 billing audit found 23 prod instances
-// launched with retail BELOW upstream cost through two gaps in the unfloored
-// formula: (1) zero/negative effective markups let math.Round round sub-cent
-// rates DOWN (0.792 → 0.79, 1.5048 → 1.50); (2) upstream list-price drift
+// The floor exists because an unfloored formula can publish retail BELOW
+// upstream cost through two gaps: (1) zero/negative effective markups let
+// math.Round round sub-cent rates DOWN (0.804 → 0.80, 1.2048 → 1.20);
+// (2) upstream list-price drift
 // between poll and launch meant the marked-up stale price could undercut the
 // provider's actual charge. max(retail, floor) closes the class: whatever the
 // markup configuration or rounding does, the published price can never undercut
 // the FLOOR it was computed against.
 //
 // minMarkupPct MAY BE NEGATIVE (since v101): it is the per-supplier LOSS FLOOR,
-// resolved through admin.Store.MinMarginPctFor. −10 sanctions publishing and
+// resolved per supplier at runtime. −10 sanctions publishing and
 // billing that supplier at up to a 10% loss — the floor clamps at
 // costBasis × 0.90 instead of at costBasis. The sitewide env floor
 // (PRICING_MIN_RETAIL_MARKUP_PCT) is still validated ≥ 0, so a below-cost
-// floor only ever arrives via an explicit per-supplier admin override. The
+// floor only ever arrives via an explicit per-supplier operator override. The
 // clamp's PROTECTIVE role is unchanged in shape: the price can undercut the
 // cost basis by at most the sanctioned percentage, never more.
 //
 // The floor — not a range check — is also why markupPct is deliberately
 // UNBOUNDED, including negative. A markup of −50 does not sell 50% below cost;
 // it clamps at the configured floor (cost with the default floor of 0).
-// Bounding the input at 0 (as the admin panel and the v50 table CHECK did
-// until v85) blocked a real configuration while adding no protection the floor
-// was not already providing.
+// Bounding the input at 0 (as the v50 table CHECK did until v85) blocked a
+// real configuration while adding no protection the floor was not already
+// providing.
 //
 // A non-positive costBasis is returned un-floored — reserved-tier rows
 // deliberately carry a 0 rate (flat-fee, off-platform billing) and must stay 0.
@@ -588,8 +588,8 @@ func markedUpRetail(wholesale, markupPct float64) float64 {
 // floorEngaged reports whether the retail floor clamped the configured markup
 // price for this wholesale rate — i.e. the operator's markup prices at or
 // below the cost floor. The poller aggregates this per provider per cycle
-// into a single ops warn (a 0%-markup provider with ~190 offers used to emit
-// one warn per offer per 30s cycle — 12.8k lines/hour of the same fact).
+// into a single ops warn (a per-offer warn would repeat the same fact for
+// every offer on every cycle).
 func floorEngaged(wholesale, markupPct, minMarkupPct, costDiscountPct float64) bool {
 	basis := TrueCost(wholesale, costDiscountPct)
 	return RetailPrice(basis, markupPct, minMarkupPct) > markedUpRetail(basis, markupPct)
@@ -624,7 +624,7 @@ func ToAvailableOffering(o provider.GPUOffering, markupPct, minMarkupPct, costDi
 	// The poller detects it via floorEngaged and emits one summary warn per
 	// provider per cycle (see collectOfferings).
 
-	// WR-03 (Phase 58 review), generalized by the configurable-disk work: an
+	// Truth in catalog, generalized by the configurable-disk work: an
 	// unreported spec is UNKNOWN and renders as unknown — never a fabricated
 	// number. This started as a community-row exemption (nothing about a
 	// supplier machine's disk is declared or verified, and the tier's defining
@@ -635,13 +635,13 @@ func ToAvailableOffering(o provider.GPUOffering, markupPct, minMarkupPct, costDi
 	// keyed on what the platform actually controls. The uptime constants remain
 	// community-exempt as before.
 	//
-	// VERIF-03 (Phase 60): AvgUptimePct for a community row is now the machine's
+	// AvgUptimePct for a community row is now the machine's
 	// EARNED reliability_score when it has one (o.ReliabilityScore != nil), replacing
 	// the deliberate hard-coded 0 placeholder. An unscored machine still renders
 	// honestly as 0 — the frontend's em-dash "unknown" (the same treatment community
 	// CPU/RAM already get), never a fabricated number. This is cache-write display
 	// metadata only — no poll, ranking, or selection mechanism reads it, and the
-	// price-only provision sort is untouched (D-60-04).
+	// price-only provision sort is untouched.
 	communityTier := provider.CommunityTier(o.Provider)
 
 	// The per-OFFERING secure/community class (adapter stamp wins, provider-
@@ -657,17 +657,17 @@ func ToAvailableOffering(o provider.GPUOffering, markupPct, minMarkupPct, costDi
 		avgUptime = 0 // honest "unknown" default — renders em-dash
 	}
 	// A MEASURED reliability score beats any tier constant, on any provider:
-	// the community adapter's earned reliability_score (VERIF-03) and any
+	// the community adapter's earned reliability_score and any
 	// adapter's per-host marketplace reliability both land here, replacing the
 	// fabricated 99.5/95 defaults with the real number.
 	if o.ReliabilityScore != nil {
 		avgUptime = *o.ReliabilityScore
 	}
 
-	// D-05: canonical region is computed once here so every provider
+	// Canonical region is computed once here so every provider
 	// emits the same canonical
-	// labels into the cache. D-06 defines the v1 sub-continental set; D-07
-	// makes unmapped natives passthrough with a slog.Warn.
+	// labels into the cache. canonicalRegionMap defines the sub-continental
+	// set; unmapped natives pass through with a slog.Warn.
 	canonicalRegion := Normalize(o.Region, o.DatacenterLocation, o.Provider)
 
 	// Advertise nameplate VRAM for the card, not whichever upstream's
@@ -779,7 +779,7 @@ var (
 
 // vmOSOptions computes the raw-VM OS catalog ids for one offering at
 // cache-write time — the ONLY place provider identity meets the vm_images map,
-// so what survives into the cache is just our os-id list (D6). Non-VM
+// so what survives into the cache is just our os-id list. Non-VM
 // providers return nil: an OS pick on a container offering is meaningless, and
 // nil serializes away under omitempty.
 func vmOSOptions(providerName string) []string {
@@ -798,12 +798,12 @@ func vmOSOptions(providerName string) []string {
 }
 
 // offeringID derives an opaque, deterministic identifier for pinning an EXACT
-// offering at launch (D-63-08). It is the first 12 hex chars of a SHA-256 over
+// offering at launch. It is the first 12 hex chars of a SHA-256 over
 // the stable offering attributes (provider name, GPU type, region, count, tier,
 // capacity class, provider-native product id). The provider name and the native
 // product id are HASHED IN, never emitted — the digest is a one-way function, so
 // OfferingID carries no reversible provider identity and is safe past the
-// defense-by-omission strip (T-63-04, D-63-08). Determinism means the same
+// defense-by-omission strip. Determinism means the same
 // offering re-hashes to the same id across polls, so a launch can pin it and
 // later re-resolve the exact capacity (or fail explicitly if gone).
 //
@@ -815,7 +815,7 @@ func vmOSOptions(providerName string) []string {
 // adapters that never stamp the field.
 //
 // UpstreamGPUID — the provider-NATIVE product the adapter stamped — joins the
-// seed for the same reason, one level finer (GPU-55). Class attributes alone
+// seed for the same reason, one level finer. Class attributes alone
 // cannot tell two spec-different, PRICE-TIED products apart: one provider's
 // 4x A6000 high-performance plan (54 vCPU / 256 GB) and its plain 4x A6000 plan
 // (30 / 192) were both rtx_a6000/4/us-central/on_demand/secure at 188¢, so they
@@ -823,8 +823,8 @@ func vmOSOptions(providerName string) []string {
 // the advertised variant drained between the catalog view and the launch, the
 // re-polled dedup winner was the sibling — the pin still matched and the engine
 // forwarded the SIBLING's UpstreamGPUID, handing the customer a same-price,
-// lower-spec node. That is exactly the silent substitution D-63-08 exists to
-// forbid. The same ambiguity arises wherever an adapter's GPU-name mapping is
+// lower-spec node. That is exactly the silent substitution the exact-offering
+// pin exists to forbid. The same ambiguity arises wherever an adapter's GPU-name mapping is
 // many-to-one (A100 PCIe vs A100-SXM4, the three RTX PRO 6000 editions, …) and
 // in vultr (plan ids), where the colliding rows carry DIFFERENT prices. Adapters
 // that never stamp the field contribute "" and are byte-for-byte unchanged in
@@ -861,11 +861,11 @@ func offeringID(o provider.GPUOffering, canonicalRegion string) string {
 }
 
 // OfferingID exposes the deterministic, provider-anonymized offering identifier
-// (see offeringID) to the placement engine so a launch can pin an EXACT offering
-// (D-63-08). The engine passes the offering plus the canonical region it already
+// (see offeringID) to the placement engine so a launch can pin an EXACT offering.
+// The engine passes the offering plus the canonical region it already
 // computes via Normalize, guaranteeing the id matches the one the catalog handed
 // the client. The digest hashes provider identity IN but never emits it, so it is
-// safe to compare past the defense-by-omission strip (T-63-04).
+// safe to compare past the defense-by-omission strip.
 func OfferingID(o provider.GPUOffering, canonicalRegion string) string {
 	return offeringID(o, canonicalRegion)
 }

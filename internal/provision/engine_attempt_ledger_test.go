@@ -11,11 +11,11 @@ import (
 
 // v112 per-attempt ledger — the engine half.
 //
-// The table exists because ~17% of prod launches fail (GPU-115) and the number
-// cannot be decomposed: the caller sees one string, "all providers failed", for
-// four structurally different endings. These tests pin the property that makes
-// the table worth having — that each ending writes its OWN outcome — plus the
-// two safety properties every best-effort telemetry write has to hold.
+// The table exists because launch failures cannot otherwise be decomposed: the
+// caller sees one string, "all providers failed", for four structurally
+// different endings. These tests pin the property that makes the table worth
+// having — that each ending writes its OWN outcome — plus the two safety
+// properties every best-effort telemetry write has to hold.
 
 // outcomesOf flattens recorded rows to their outcomes, which is what nearly
 // every assertion below is really about.

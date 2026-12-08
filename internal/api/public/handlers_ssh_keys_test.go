@@ -518,7 +518,7 @@ func TestHandleDeleteSSHKey_Idempotent(t *testing.T) {
 		t.Fatalf("first DELETE status: got %d, want 204; body=%s", w.Code, w.Body.String())
 	}
 
-	// Second DELETE → 404 (D-07: idempotent destroy returns 404 the second
+	// Second DELETE → 404 (idempotent destroy returns 404 the second
 	// time so clients can distinguish "already gone" from "just deleted").
 	w = invokeWithAPIKey(t, deps, http.MethodDelete, "/v1/ssh-keys/"+k.SSHKeyID, "org-A", "user-A", nil)
 	if w.Code != http.StatusNotFound {

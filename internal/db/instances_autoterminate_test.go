@@ -57,7 +57,7 @@ func seedAutoTerminateInstance(t *testing.T, pool *Pool, orgID, userID string, h
 	return id
 }
 
-// TestSetInstanceRunning_ArmsAutoTerminateDeadline is the GPU-60 arming guard:
+// TestSetInstanceRunning_ArmsAutoTerminateDeadline is the arming guard:
 // the deadline is computed at the RUNNING transition as ready_at + the
 // requested hours — not at create time — so a slow provisioning window (which
 // the customer is never billed for) cannot eat into the runtime they asked for.
@@ -309,7 +309,7 @@ func TestListInstancesDueForAutoTerminate_LimitIsOldestFirst(t *testing.T) {
 // TestInstances_AutoTerminateHoursCheckConstraint proves the column itself
 // refuses a 0 (and a negative). The API already rejects both, but the column is
 // what the arming arithmetic reads: a 0 persisted by some future writer — a
-// backfill, an admin tool, a psql session — would arm NOW() + 0 hours and kill
+// backfill, an operator tool, a psql session — would arm NOW() + 0 hours and kill
 // the instance seconds after it became usable, for a limit nobody expressed.
 func TestInstances_AutoTerminateHoursCheckConstraint(t *testing.T) {
 	pool, orgID, userID := autoTerminateTestPool(t, "autoterm_check")

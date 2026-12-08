@@ -16,8 +16,7 @@ func uniquePublicIdemSuffix() string {
 	return time.Now().Format("20060102150405.000000000")
 }
 
-// seedPublicIdemAPIKey inserts an api_keys row directly (no DB helper exists
-// for api_keys yet — Plan 18-11 ships the dashboard CRUD). Returns the
+// seedPublicIdemAPIKey inserts an api_keys row directly. Returns the
 // generated api_key_id and registers cleanup that cascades the org row.
 func seedPublicIdemAPIKey(t *testing.T, ctx context.Context, pool *Pool, prefix string) (apiKeyID, orgID, userID string) {
 	t.Helper()

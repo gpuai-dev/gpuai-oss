@@ -16,7 +16,7 @@ import (
 
 // SSHKey is the public-API SSH key response shape.
 //
-// Privacy contract (PRIV-08): no `org_id`, no `user_id`, no `public_key`
+// Privacy contract: no `org_id`, no `user_id`, no `public_key`
 // (the raw key body is sensitive — clients already have it). Only the
 // stable identifiers + fingerprint round-trip on the wire. The
 // TestNoUpstreamLeakage_Catalog regression test in privacy_test.go
@@ -28,7 +28,7 @@ type SSHKey struct {
 	// AttachOnProvision reports whether this key is auto-attached to a new
 	// instance's authorized_keys at launch when the request carries no explicit
 	// ssh_key_ids (v33). It is the owner's own per-key setting — not an
-	// upstream/internal field — so it does not breach the PRIV-08 contract.
+	// upstream/internal field — so it does not breach the privacy contract.
 	AttachOnProvision bool      `json:"attach_on_provision"`
 	CreatedAt         time.Time `json:"created_at"`
 }
@@ -86,9 +86,9 @@ func (deps PublicDeps) resolveSSHKeyStore() sshKeyDeps {
 // RegisterSSHKeyRoutes wires the SSH-key endpoints onto mux using the
 // standard chain/chainWrite middleware composition from chain.go.
 //
-// Wave 5 router-serialization convention: each handler module owns this
-// helper so router.go gains exactly ONE LINE per plan and Wave 6+ plans
-// (18-14/15/16) do not collide on router.go edits.
+// Router-serialization convention: each handler module owns this
+// helper so router.go gains exactly ONE LINE per resource and parallel
+// changes do not collide on router.go edits.
 func RegisterSSHKeyRoutes(mux *http.ServeMux, deps PublicDeps) {
 	mux.Handle("GET /v1/ssh-keys",
 		chain(deps, "ssh_keys", "read")(http.HandlerFunc(deps.handleListSSHKeys)))
@@ -111,7 +111,7 @@ func (deps PublicDeps) handleListSSHKeys(w http.ResponseWriter, r *http.Request)
 	// Role-aware scoping (v33), mirroring the dashboard: an admin/owner API key
 	// sees ALL org keys; a member sees only the keys they own. Legacy API keys
 	// without user attribution keep the org-wide view. Role is resolved from
-	// users.role by the auth middleware (SEC-01: DB-authoritative, fails closed
+	// users.role by the auth middleware (DB-authoritative, fails closed
 	// to "member").
 	var rows []db.SSHKey
 	var err error
@@ -283,7 +283,7 @@ func (deps PublicDeps) handleDeleteSSHKey(w http.ResponseWriter, r *http.Request
 		return
 	}
 	if !deleted {
-		// D-07: idempotent destroy returns 404 (not 204) the second time —
+		// Idempotent destroy returns 404 (not 204) the second time —
 		// the contract surface lets clients distinguish "key was never
 		// there" from "key was just deleted". The dashboard handler in
 		// internal/api/handlers_ssh_keys.go does the same.

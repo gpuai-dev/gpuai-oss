@@ -15,10 +15,10 @@ import (
 // ApiKeyLookup is the minimal interface ApiKeyAuthMiddleware needs from
 // the database layer. *db.Pool satisfies it; tests provide a stub.
 //
-// GetUserRoleByUserID (Phase 39, SEC-01) resolves the key owner's role from
+// GetUserRoleByUserID resolves the key owner's role from
 // users.role — on the API-key surface the DB is authoritative for the role
 // bound, never any JWT. Errors (including db.ErrNotFound) are treated by the
-// middlewares as role "member" (fail-closed, T-39-07).
+// middlewares as role "member" (fail-closed).
 type ApiKeyLookup interface {
 	LookupAPIKeyByHash(ctx context.Context, keyHash string) (*db.APIKey, error)
 	TouchAPIKeyLastUsed(ctx context.Context, apiKeyID string) error
@@ -34,7 +34,6 @@ const touchThrottle = 30 * time.Second
 // ApiKeyAuthMiddleware verifies the Authorization: Bearer header against
 // the api_keys table, populates *APIKey on context, and bumps
 // last_used_at fire-and-forget (throttled to once per touchThrottle per key).
-// Refer to RESEARCH.md §3 for the canonical shape (lines 322-365).
 //
 // Failure modes:
 //   - Missing/malformed Authorization header → 401 "unauthenticated".
@@ -45,7 +44,7 @@ const touchThrottle = 30 * time.Second
 //
 // On success the request context carries:
 //   - the parsed Scopes (consumed by RequireScope below) via withScopes;
-//   - a *APIKey populated for the rate limiter (Plan 18-07) via WithAPIKey.
+//   - a *APIKey populated for the rate limiter via WithAPIKey.
 func ApiKeyAuthMiddleware(lookup ApiKeyLookup) func(http.Handler) http.Handler {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -82,15 +81,14 @@ func ApiKeyAuthMiddleware(lookup ApiKeyLookup) func(http.Handler) http.Handler {
 					"API key scopes are malformed; contact support")
 				return
 			}
-			// Resolve the caller's DB role (Phase 39, SEC-01): on the
+			// Resolve the caller's DB role: on the
 			// API-key surface the DB — never a JWT — is authoritative for
 			// the role bound. One extra cheap indexed SELECT per request on
 			// a surface that already hits Postgres for LookupAPIKeyByHash;
 			// kept as a separate query (not a JOIN) for clarity. Fail
 			// CLOSED to "member" on ANY error (including a missing users
 			// row): a transient DB hiccup degrades the caller to least
-			// privilege — it never escalates and never breaks auth
-			// (T-39-07).
+			// privilege — it never escalates and never breaks auth.
 			role, rerr := lookup.GetUserRoleByUserID(r.Context(), row.UserID)
 			if rerr != nil || role == "" {
 				if rerr != nil {
@@ -209,9 +207,9 @@ func scopeDenialDetail(resource, level string) string {
 }
 
 // WriteProblem is the canonical RFC 7807 problem-details writer for the
-// public-API package. It is exported so future plans (and this Plan 18-08
+// public-API package. It is exported so other packages (and this
 // middleware) can produce consistent error envelopes without redefining the
-// helper. Internally delegates to writeProblem (Plan 18-05) — there is no
+// helper. Internally delegates to writeProblem — there is no
 // duplicate logic, only the public name.
 //
 // The plan must_haves contract states "WriteProblem is the SAME function

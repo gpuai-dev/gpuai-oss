@@ -68,7 +68,7 @@ func TestIsNotFoundErr(t *testing.T) {
 	}
 }
 
-// TestCheckInstance_GhostClosesOut is the regression test for AUDIT-05-003:
+// TestCheckInstance_GhostClosesOut is the regression test for ghost instances:
 // a running instance whose upstream pod is hard-deleted (GetStatus returns a
 // not-found ERROR, not a synthetic "terminated" status) must be closed out
 // instead of being reported as running forever.
@@ -242,7 +242,7 @@ func testDatabaseURL(t *testing.T) string {
 	return url
 }
 
-// TestNewMonitorKnobDefaults pins the shipped defaults for every GPU-77 knob.
+// TestNewMonitorKnobDefaults pins the shipped defaults for every reachability knob.
 // They are Monitor fields rather than consts so an incident can retune the
 // confirmation threshold, the grace, or the credit guardrails from the
 // environment — but a deployment that sets none of them must behave exactly

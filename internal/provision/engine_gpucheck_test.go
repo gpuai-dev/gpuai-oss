@@ -13,8 +13,8 @@ import (
 // GPUs, a framework without kernels for the architecture) and the ready
 // handler records the reason on the row. The poll loop must take it, release
 // the host, and rescue elsewhere with that host excluded, never billing the
-// failed one. Measured live on 2026-09-20: one L40S with a dead UVM layer was
-// sold to the same customer nine times in a row, each billed as ready.
+// failed one. Otherwise a host with a dead UVM layer can be handed to the same
+// customer again and again, each time reported as ready.
 
 // readinessFakeDB adds the optional readiness seam to the shared fake.
 type readinessFakeDB struct {

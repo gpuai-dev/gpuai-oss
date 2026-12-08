@@ -20,7 +20,7 @@ const FRPVersion = "0.67.0"
 // Shadow runs once, after the ready callback and in the background, so it
 // never delays readiness; its budget only bounds how long an observe-only
 // check can hold a context on the customer's GPUs. Healthy hosts finished in
-// 0 to 5 s on 29 live instances (2026-10-06), so 60 s is over 10x that.
+// 0 to 5 s when measured, so 60 s is over 10x that.
 //
 // Enforce gates the ready callback, so it runs before it. It gets more room
 // because a timeout there releases the host and relaunches elsewhere, and a
@@ -64,7 +64,7 @@ type BootstrapData struct {
 	Hostname          string // e.g., "gpu-4a7f.example.com"
 	CallbackURL       string // full URL: "https://api.example.com/internal/instances/{id}/ready"
 	// TelemetryURL is the full URL the in-pod nvidia-smi sampler POSTs to on a
-	// recurring 1-5 min cadence (TELEM-01):
+	// recurring 1-5 min cadence:
 	// "https://api.example.com/internal/instances/{id}/telemetry". Empty => the
 	// sampler block renders nothing (raw bootstrap unchanged); the loop must
 	// never crash bootstrap when absent.
@@ -127,12 +127,12 @@ type BootstrapData struct {
 	// time (internal/storage); never customer input.
 	FRPCMirrorURL string
 
-	// App-vhost proxy (Phase 31, TMPL-07). Zero/empty => no template app.
+	// App-vhost proxy. Zero/empty => no template app.
 	AppPort          int    // primary HTTP port to vhost-proxy (0 = none)
 	AppSubdomain     string // = InstanceID; frps prepends to subDomainHost -> <sub>.apps.example.com
-	AppBasicAuthUser string // D6: per-instance generated; httpUser on the http proxies
-	AppBasicAuthPass string // D6: SECRET -- scrubbed from logs/metadata (TMPL-13)
-	AppReadyTimeout  int    // A5: per-template ready_timeout_seconds (default ~300)
+	AppBasicAuthUser string // per-instance generated; httpUser on the http proxies
+	AppBasicAuthPass string // SECRET -- scrubbed from logs/metadata
+	AppReadyTimeout  int    // per-template ready_timeout_seconds (default ~300)
 
 	// Web console (browser terminal, schema v76). TerminalPort != 0 makes the
 	// bootstrap install ttyd, serve it on 127.0.0.1:<port>, and add a second
@@ -149,7 +149,7 @@ type BootstrapData struct {
 	// download, same posture as FRPCMirrorURL.
 	TtydMirrorURL string
 
-	// Docker-normalization fields (Phase 63). All are server-derived class
+	// Docker-normalization fields. All are server-derived class
 	// attributes or server-controlled manifest values — never customer input.
 	//
 	// CertifiedImage marks that this instance runs the GPU.ai Certified Image
@@ -162,7 +162,7 @@ type BootstrapData struct {
 	DeploymentType string
 	// PinnedImageRef is the digest-pinned image reference the certified-VM
 	// bootstrap `docker run`s. It comes from the server-controlled manifest for
-	// the placed GPU (V5) — it is NEVER derived from customer input, and it is a
+	// the placed GPU — it is NEVER derived from customer input, and it is a
 	// digest ref (contains "@sha256:"), never a mutable tag.
 	PinnedImageRef string
 	// DriverFloor is the minimum NVIDIA driver version the certified image
@@ -170,7 +170,7 @@ type BootstrapData struct {
 	// (sort -V) before installing the toolkit and running the pinned image.
 	DriverFloor string
 
-	// CustomStartB64 (custom-images Phase 1) is the base64 of a
+	// CustomStartB64 (custom-image launch) is the base64 of a
 	// server-rendered "#!/bin/sh\nexec '<argv>'…" script that launches a
 	// customer image's own Entrypoint+Cmd after sshd + tunnel setup, in
 	// container mode only. The argv derives from CUSTOMER-chosen image
@@ -181,7 +181,7 @@ type BootstrapData struct {
 	// (raw/template/certified renders are byte-for-byte unchanged).
 	CustomStartB64 string
 
-	// Customer-image-on-VM fields (custom images Phase 3, DeploymentType
+	// Customer-image-on-VM fields (DeploymentType
 	// "vm"). The bootstrap owns the HOST (sshd + tunnel), then docker-runs
 	// the customer's image beside them — the certified-VM machinery pointed
 	// at a customer ref. All server-derived from the create handler's

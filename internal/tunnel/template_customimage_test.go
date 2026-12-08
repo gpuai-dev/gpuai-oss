@@ -6,7 +6,7 @@ import (
 	"testing"
 )
 
-// Custom-image launch block (custom-images Phase 1): CustomStartB64 renders
+// Custom-image launch block: CustomStartB64 renders
 // the section-9c workload launcher in container mode; empty leaves the render
 // byte-for-byte free of it; a non-base64 value fails validation before it can
 // reach the template.
@@ -40,7 +40,7 @@ func TestRenderBootstrapCustomStart(t *testing.T) {
 	}
 }
 
-// Phase 3: the customer-image-on-VM block (section 7c).
+// The customer-image-on-VM block (section 7c).
 func TestRenderBootstrapCustomerVM(t *testing.T) {
 	digest := "sha256:" + strings.Repeat("a", 64)
 	data := validFRPBootstrapData()

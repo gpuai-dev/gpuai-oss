@@ -8,7 +8,7 @@ import (
 
 // terminateCall records a single Provider.Terminate invocation so tests can
 // assert exactly which upstream id (and region) the engine asked to tear down
-// — e.g. the BLOCK-02 persist-failure path and BLOCK-04 timeout path both must
+// — e.g. the persist-failure path and the timeout path both must
 // terminate the just-created upstream instance.
 type terminateCall struct {
 	UpstreamID string
@@ -18,7 +18,7 @@ type terminateCall struct {
 // stubProvider is a test double implementing provider.Provider.
 //
 // Candidate-selection tests construct it with just name/offerings/listErr and
-// never call the mutation methods. Lifecycle tests (Plans 02/03/06) set the
+// never call the mutation methods. Lifecycle tests set the
 // configurable result/error fields below and inspect terminateCalls afterwards.
 // All result fields default to nil/zero, so the original selection tests are
 // unaffected. Placed in a _test.go file so it ships zero code to production
@@ -46,7 +46,7 @@ type stubProvider struct {
 	terminateErr   error
 	terminateCalls []terminateCall
 	// onTerminate, if non-nil, is invoked inside Terminate right after the call
-	// is recorded. Plan 03's timeout test uses it to append to a shared ordered
+	// is recorded. The timeout test uses it to append to a shared ordered
 	// event log so the test can assert Terminate fires BEFORE SetInstanceError.
 	onTerminate func(upstreamID, region string)
 

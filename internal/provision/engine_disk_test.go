@@ -132,7 +132,7 @@ func TestSelectProviderCandidates_ExplicitDiskNoCapableProvider(t *testing.T) {
 	}
 }
 
-// TestErrDiskUnavailableNamesNoProvider enforces the T-63-04 defense-by-omission
+// TestErrDiskUnavailableNamesNoProvider enforces the defense-by-omission
 // contract its neighbours carry: customer-facing provisioning errors must not
 // leak which upstream we resell.
 func TestErrDiskUnavailableNamesNoProvider(t *testing.T) {
@@ -147,10 +147,10 @@ func TestErrDiskUnavailableNamesNoProvider(t *testing.T) {
 func diskPtr(v int) *int { return &v }
 
 // diskCapOffering is diskOffering plus the storage the adapter reports for the
-// host (Offering.StorageGB). Attributed to marketco, which models a marketplace adapter that
-// stamps live per-fragment disk space and whose upstream
-// silently CLAMPS an oversize disk request instead of rejecting it (the
-// 2026-08-11 prod battery: --disk 150 accepted and billed, 134G delivered).
+// host (Offering.StorageGB). Attributed to marketco, which models a marketplace
+// adapter that stamps live per-fragment disk space and whose upstream silently
+// CLAMPS an oversize disk request instead of rejecting it, delivering the host
+// cap.
 func diskCapOffering(providerName string, storageGB int, region string, price float64) provider.GPUOffering {
 	o := diskOffering(providerName, provider.GPUTypeRTX3080, region, price)
 	o.StorageGB = storageGB
@@ -165,9 +165,9 @@ func pinFor(o provider.GPUOffering, providerName string) string {
 }
 
 // TestSelectProviderCandidates_DiskExceedsPinnedOfferingCap is THE regression
-// test for the marketplace accepted-but-clamped defect (2026-08-11 prod battery): a
+// test for the marketplace accepted-but-clamped defect: a
 // PINNED launch whose explicit disk_gb exceeds the offering's reported storage
-// was accepted, billed at the requested size, and delivered the host cap. The
+// would be accepted, priced at the requested size, and delivered the host cap. The
 // `--disk` contract promises an unhonorable request FAILS rather than
 // launching with a different size — so the pinned offering must be refused
 // with the disk-specific typed error, never accepted and never misreported as
@@ -265,7 +265,7 @@ func TestSelectProviderCandidates_UnknownStorageFailsOpen(t *testing.T) {
 	}
 }
 
-// TestErrDiskExceedsOfferingNamesNoProvider — the same T-63-04
+// TestErrDiskExceedsOfferingNamesNoProvider — the same
 // defense-by-omission contract every customer-facing provisioning error
 // carries.
 func TestErrDiskExceedsOfferingNamesNoProvider(t *testing.T) {
@@ -431,7 +431,7 @@ func TestRetailWithDisk(t *testing.T) {
 			LaunchIncludedDiskGB: 100,
 			PricingDiskPerGBHour: 0.00014, // global fallback
 			ProviderDiskPricePerGBHour: map[string]float64{
-				"marketco": 0.00028, // marketplace median — ~2× the flat-rate provider
+				"marketco": 0.00028, // per-provider override, 2× the global fallback
 			},
 			PricingMarkupPct:          20,
 			PricingMinRetailMarkupPct: 5,
@@ -467,7 +467,7 @@ func TestRetailWithDisk(t *testing.T) {
 	})
 }
 
-// fakeFlags is a flagsChecker standing in for *admin.Store: it answers from
+// fakeFlags is a flagsChecker standing in for the operator settings store: it answers from
 // fixed maps instead of the DB, modelling "a provider_markup_overrides row
 // exists" (present in markup) vs "no row, fall back to env" (absent).
 type fakeFlags struct {
@@ -502,9 +502,9 @@ func (f fakeFlags) MarkupPctFor(_ context.Context, name string) float64 {
 	return 0
 }
 
-// TestRetailWithDiskResolvesMarkupThroughFlags pins the divergence bug behind the
-// passthrough-pricing incident: an admin markup edit re-priced the CATALOG (the
-// availability poller resolves markup DB-over-env through admin.Store) while the
+// TestRetailWithDiskResolvesMarkupThroughFlags pins a catalog/bill divergence
+// bug: an operator markup edit re-priced the CATALOG (the availability poller
+// resolves markup DB-over-env through the settings store) while the
 // BILL kept using the env markup forever, because retailWithDisk read
 // config.MarkupPctFor directly. The rate shown at rent time and the rate written
 // to BillingSession.PricePerHour must move in lockstep, so both must come from the
@@ -576,8 +576,8 @@ func TestRetailWithDiskResolvesMarkupThroughFlags(t *testing.T) {
 }
 
 // mutableFlags is a flagsChecker whose markup can change between calls, and
-// which counts resolutions — modelling the admin.Store's 30s TTL cache being
-// refreshed by the availability poller (or an operator's panel edit) partway
+// which counts resolutions — modelling the settings store's 30s TTL cache being
+// refreshed by the availability poller (or an operator's edit) partway
 // through a launch.
 type mutableFlags struct {
 	pct        float64
@@ -613,7 +613,7 @@ func (f *mutableFlags) MinMarginPctFor(context.Context, string) float64 {
 // computes BillingSession.PricePerHour from retailWithDisk again after the
 // provider call returns — with no cap re-check in between, and no way to fail
 // the request by then (the instance exists upstream). Before markup moved onto
-// admin.Store both reads hit the same immutable env map. Through the Store they
+// the settings store both reads hit the same immutable env map. Through the Store they
 // are two reads of a TTL cache that the poller refreshes underneath the request
 // and that fails open to env on a transient DB error, so without the freeze an
 // operator's mid-launch edit bills above the approved cap.
@@ -680,7 +680,7 @@ func TestMarkupWithoutSnapshotResolvesLive(t *testing.T) {
 // invariant, and the more dangerous half.
 //
 // Since v85 retail is DERIVED from the partner discount. A discount set ONLY in
-// the admin panel has no env value to fall back to, so when the Store's read
+// the settings store has no env value to fall back to, so when the Store's read
 // fails open mid-launch it resolves to 0 — re-pricing the launch at full LIST.
 // A launch quoted and capped at 0.9 x list would bill at list.
 func TestPricingSnapshotFreezesTheDiscountToo(t *testing.T) {
@@ -689,21 +689,21 @@ func TestPricingSnapshotFreezesTheDiscountToo(t *testing.T) {
 		PricingMarkupPct:          0,
 		PricingMinRetailMarkupPct: 0,
 	}
-	// A panel-only partner deal: 10% off list, nothing in the env.
+	// A store-only partner deal: 10% off list, nothing in the env.
 	flags := &mutableFlags{pct: 0, discount: 10}
 	e := &Engine{config: cfg, flags: flags}
 
 	ctx := withPricingSnapshot(context.Background())
 
-	quoted := e.retailWithDisk(ctx, 1.188, "vmco", 100)
-	if quoted != 1.07 {
-		t.Fatalf("quoted = %v, want 1.07 (0.9 x 1.188, rounded up to the cent)", quoted)
+	quoted := e.retailWithDisk(ctx, 1.45, "vmco", 100)
+	if quoted != 1.31 {
+		t.Fatalf("quoted = %v, want 1.31 (0.9 x 1.45, rounded up to the cent)", quoted)
 	}
 
 	// The Store's read fails open mid-launch — with no env discount, that means 0.
 	flags.discount = 0
 
-	billed := e.retailWithDisk(ctx, 1.188, "vmco", 100)
+	billed := e.retailWithDisk(ctx, 1.45, "vmco", 100)
 	if billed != quoted {
 		t.Errorf("billed %v != quoted %v — a mid-launch discount read that fell back to "+
 			"no-discount re-priced the launch at list, an %.0f%% overcharge above the "+
@@ -711,9 +711,9 @@ func TestPricingSnapshotFreezesTheDiscountToo(t *testing.T) {
 	}
 
 	// And the freeze is still per-launch.
-	next := e.retailWithDisk(withPricingSnapshot(context.Background()), 1.188, "vmco", 100)
-	if next != 1.19 {
-		t.Errorf("next launch = %v, want 1.19 (no discount) — the freeze must not outlive its launch", next)
+	next := e.retailWithDisk(withPricingSnapshot(context.Background()), 1.45, "vmco", 100)
+	if next != 1.45 {
+		t.Errorf("next launch = %v, want 1.45 (no discount) — the freeze must not outlive its launch", next)
 	}
 }
 
@@ -724,8 +724,8 @@ func TestPricingSnapshotFreezesTheDiscountToo(t *testing.T) {
 // (a marketplace adapter walks offers on list hourly cost). Retail is derived from TRUE cost
 // since v85, so on a discounted supplier a raw retail ceiling is ~(1−d) too low
 // and rejects hosts we could serve profitably — turning every launch on that
-// supplier into "no capacity". Setting a partner discount is now one click in
-// the Suppliers panel, so this is a click away rather than a redeploy away.
+// supplier into "no capacity". A partner discount is an operator setting, so
+// this is an edit away rather than a redeploy away.
 func TestListBasisCeiling(t *testing.T) {
 	cfg := &config.Config{LaunchIncludedDiskGB: 100, PricingMarkupPct: 0, PricingMinRetailMarkupPct: 0}
 	ctx := context.Background()

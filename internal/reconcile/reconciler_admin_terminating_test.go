@@ -11,15 +11,14 @@ import (
 
 // TestSkipAdminTerminating proves the reconciler does NOT act on an instance
 // that an admin force-terminate has freshly CLAIMED via
-// instances.admin_terminating_at (RECON-03 / D-04).
+// instances.admin_terminating_at.
 //
 // The primary guard is the DB predicate in ListReconcilableInstances (a
 // freshly-claimed row is never returned), which is exercised against a live
 // PostgreSQL pool in CI. Here we exercise the in-loop defense-in-depth guard
 // isAdminClaimed: even if a claimed row leaks through the read seam (e.g. a
 // claim set after the query ran), RunOnce must skip it so the running reaper
-// cannot misclassify the in-flight instance as a GHOST and double-terminate it
-// (Pitfall 2).
+// cannot misclassify the in-flight instance as a GHOST and double-terminate it.
 func TestSkipAdminTerminating(t *testing.T) {
 	now := time.Now().UTC()
 
@@ -63,7 +62,7 @@ func TestSkipAdminTerminating(t *testing.T) {
 	t.Run("stale_claim_self_heals", func(t *testing.T) {
 		// A claim older than adminTerminatingClaimWindow is no longer honored:
 		// a crashed force-terminate must not pin the instance out of
-		// reconciliation forever (T-48-12). Such a row is acted on normally.
+		// reconciliation forever. Such a row is acted on normally.
 		staleClaim := now.Add(-(adminTerminatingClaimWindow + time.Minute))
 		staleRow := claimedRow
 		staleRow.AdminTerminatingAt = &staleClaim

@@ -12,7 +12,7 @@ import (
 	"github.com/gpuai-dev/gpuai-oss/internal/provider"
 )
 
-// passthroughCfg mirrors the shipped prod pricing policy: 0% markup, 0% floor,
+// passthroughCfg mirrors a passthrough pricing policy: 0% markup, 0% floor,
 // no disk metering — so retail == wholesale rounded to the cent, and any
 // upstream drift at all comes straight out of margin.
 func passthroughCfg() *config.Config {
@@ -51,11 +51,11 @@ func TestCostCeilingFor(t *testing.T) {
 		}
 	})
 
-	t.Run("the real prod drift is refused", func(t *testing.T) {
-		// gpu-def366db: quoted 0.16, upstream repriced to 0.3348 (+109%).
+	t.Run("a doubled upstream reprice is refused", func(t *testing.T) {
+		// Quoted 0.16, upstream repriced to 0.3348.
 		ceiling := e.costCeilingFor(context.Background(), 0.16, "marketco", 100, nil, false)
 		if 0.3348 <= ceiling {
-			t.Errorf("ceiling %g must refuse the observed 0.3348 accept", ceiling)
+			t.Errorf("ceiling %g must refuse the 0.3348 accept", ceiling)
 		}
 	})
 
@@ -173,7 +173,7 @@ func TestWalkTranslatesCostCeilingToRequote(t *testing.T) {
 		stub := &stubProvider{
 			name: "stub",
 			// The adapter found nothing placeable under the ceiling; the real
-			// market price is the prod-observed 0.3348.
+			// market price is 0.3348.
 			provisionErr: &provider.CostCeilingError{
 				CheapestCostPerHour: 0.3348,
 				CeilingCostPerHour:  0.168,
@@ -229,7 +229,7 @@ func TestWalkTranslatesCostCeilingToRequote(t *testing.T) {
 	})
 
 	t.Run("a fallback candidate above the viewed card price re-quotes", func(t *testing.T) {
-		// The unpinned-fallback leg of GPU-78. The cheapest candidate ghosted;
+		// The unpinned-fallback leg of the viewed-price guard. The cheapest candidate ghosted;
 		// the next one costs more than the card the caller displayed. Placing it
 		// silently is the same upcharge the pinned pre-flight refuses, just one
 		// attempt later, so the walk must break with the SAME re-quote error.
@@ -406,7 +406,7 @@ func TestBilledRetail(t *testing.T) {
 	e := &Engine{config: passthroughCfg()}
 
 	t.Run("a confirmed re-quote is what gets billed", func(t *testing.T) {
-		// The prod case: quoted 0.16, upstream repriced to 0.3348, customer
+		// The re-quote case: quoted 0.16, upstream repriced to 0.3348, customer
 		// confirmed 0.34. Billing 0.16 here would reproduce the whole bug.
 		confirmed := 0.34
 		got := e.billedRetail(context.Background(), 0.16, 0.3348, "marketco", 100, &confirmed)
@@ -436,16 +436,16 @@ func TestBilledRetail(t *testing.T) {
 	})
 
 	t.Run("a cheaper accept lowers the bill to retail of what we paid", func(t *testing.T) {
-		// GPU-78. Marketplace prices drift DOWN more often than up (90 of 102 launches), and
-		// under a 0%-passthrough policy every one of those launches was billing a
-		// margin the pricing page says does not exist. The bill follows the buy.
+		// Marketplace prices drift DOWN more often than up, and under a
+		// 0%-passthrough policy billing the stale quote would carry a margin the
+		// pricing page says does not exist. The bill follows the buy.
 		if got := e.billedRetail(context.Background(), 0.16, 0.12, "marketco", 100, nil); !approx(got, 0.12) {
 			t.Errorf("billed = %g, want retail of the 0.12 we actually paid", got)
 		}
 	})
 
 	t.Run("a cheaper accept lowers the bill even under a consent cap", func(t *testing.T) {
-		// Was pinned the other way before GPU-78 ("a cheaper accept keeps the
+		// Previously pinned the other way ("a cheaper accept keeps the
 		// quoted price"). A consent cap is permission to be charged UP TO a
 		// number when the buy comes in dear; it is not a floor that keeps the
 		// stale quote alive when the buy comes in cheap.
@@ -465,13 +465,13 @@ func TestBilledRetail(t *testing.T) {
 		}
 	})
 
-	t.Run("the GPU-78 incident shape", func(t *testing.T) {
-		// Prod 2026-08-23: card showed 0.34, the launch-time re-quote was
-		// 0.4037 (retail ceils to 0.41), and the ask we actually bought cost
-		// 0.337. Billing 0.41 on a 0.337 buy is a ~22% hidden margin.
-		got := e.billedRetail(context.Background(), 0.4037, 0.337, "marketco", 100, nil)
-		if !approx(got, 0.34) {
-			t.Errorf("billed = %g, want 0.34 — retail of the ask we bought", got)
+	t.Run("a re-quote above the card with a cheaper buy", func(t *testing.T) {
+		// Card showed 0.44, the launch-time re-quote was 0.5037 (retail ceils to
+		// 0.51), and the ask actually bought cost 0.437. Billing 0.51 on a 0.437
+		// buy would be a hidden margin.
+		got := e.billedRetail(context.Background(), 0.5037, 0.437, "marketco", 100, nil)
+		if !approx(got, 0.44) {
+			t.Errorf("billed = %g, want 0.44 — retail of the ask we bought", got)
 		}
 	})
 
@@ -508,8 +508,8 @@ func TestWholesaleFundedByRoundTrip(t *testing.T) {
 		diskPerGBHr float64
 		disk        int
 	}{
-		{"prod passthrough", 0, 0, 0, 100},
-		{"the 5% marketco markup that was considered", 5, 0, 0, 100},
+		{"passthrough", 0, 0, 0, 100},
+		{"a 5% markup", 5, 0, 0, 100},
 		{"markup above floor", 10, 5, 0, 100},
 		{"floor above markup", 5, 25, 0, 100},
 		{"metered disk", 5, 0, 0.001, 150},
@@ -547,7 +547,7 @@ func TestCostCeilingForRescue(t *testing.T) {
 	cfg.PricingRescueCostAllowanceAbs = 0.25
 	e := &Engine{config: cfg}
 
-	t.Run("rescues a cheap community card past the worst observed drift", func(t *testing.T) {
+	t.Run("rescues a cheap community card past a doubled price", func(t *testing.T) {
 		// The quote path refuses 0.3348 on a 0.16 row (that is its job). The
 		// rescue path must be able to save it.
 		quote := e.costCeilingFor(context.Background(), 0.16, "marketco", 100, nil, false)
@@ -556,7 +556,7 @@ func TestCostCeilingForRescue(t *testing.T) {
 			t.Errorf("quote ceiling %g should refuse 0.3348", quote)
 		}
 		if rescue < 0.3348 {
-			t.Errorf("rescue ceiling %g cannot save the +109%% case — the instance just dies", rescue)
+			t.Errorf("rescue ceiling %g cannot save the doubled-price case — the instance just dies", rescue)
 		}
 	})
 
@@ -608,8 +608,8 @@ func TestCostCeilingForRescue(t *testing.T) {
 // derived from partner-discounted TRUE cost (v85), so on a discounted supplier
 // an un-grossed inversion refuses hosts the confirmed retail genuinely funds:
 // the customer confirms the exact price the 409 quoted and is refused again,
-// forever. Same latent failure #641 closed on the walk's base ceiling, now
-// pinned on the funded branch — and one Suppliers-panel click away from firing.
+// forever. The walk's base ceiling guards the same latent failure; this pins
+// the funded branch, where one supplier-discount edit would trigger it.
 func TestWholesaleFundedByDiscountBasis(t *testing.T) {
 	cfg := passthroughCfg()
 	e := &Engine{config: cfg, flags: fakeFlags{discount: map[string]float64{"marketco": 10}}}
@@ -627,14 +627,14 @@ func TestWholesaleFundedByDiscountBasis(t *testing.T) {
 	}
 }
 
-// TestProvision_ViewedPricePin covers the second half of GPU-78: the card price
+// TestProvision_ViewedPricePin covers the second half of the card price
 // the customer actually looked at reaches the engine, and a launch-time re-quote
 // above it refuses instead of quietly billing the higher number.
 //
 // The pin alone was never enough. SelectedOfferingID fixes WHERE we place but
 // carries no price (price is deliberately not in the offering-id digest), so a
 // pinned launch skipped the price-changed protection on the card -> quote leg
-// entirely — which is how prod billed $0.41 against a $0.34 card.
+// entirely and could bill above the price on the card.
 //
 // The fixture's offering quotes $1.50 wholesale and the empty config applies no
 // markup and no disk metering, so retail is $1.50 on the nose.
@@ -705,10 +705,10 @@ func TestProvision_ViewedPricePin(t *testing.T) {
 		})
 	}
 
-	// T-l6l-01. ViewedPricePerHour is UNTRUSTED client input landing in
+	// ViewedPricePerHour is UNTRUSTED client input landing in
 	// billing-adjacent code, and the whole safety argument for accepting it is
 	// that it can only ever ABORT a launch. If it leaked into the consent cap
-	// (MaxPricePerHour doubles as #640's approved cap) then "I saw this price"
+	// (MaxPricePerHour doubles as the approved cap) then "I saw this price"
 	// would silently become "I consent to be charged this much" — a client could
 	// widen its own cost ceiling by claiming to have seen a big number.
 	t.Run("a high viewed price widens neither the cost ceiling nor the bill", func(t *testing.T) {

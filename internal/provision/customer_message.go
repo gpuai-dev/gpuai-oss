@@ -12,7 +12,7 @@ import (
 )
 
 // customer_message.go — the customer-facing rendering of a provisioning
-// failure (2026-09-22 incident).
+// failure.
 //
 // The engine's error strings are written for operators: they carry the
 // upstream supplier's name ("all providers failed (last: <supplier>)") and, often,
@@ -20,7 +20,7 @@ import (
 // \"msg\":\"Your account lacks credit…\"}"). Surfaced verbatim, the second half
 // reads as if the CUSTOMER's balance is empty — customers with money in their
 // account concluded exactly that — and the first half names a supplier we must
-// never expose (INFPRIV-01..06, API-09).
+// never expose.
 //
 // privacy.ScrubProviderNames alone is not enough: it removes the brand but
 // keeps the misleading supplier body. So this file does not scrub the raw
@@ -66,8 +66,8 @@ const (
 )
 
 // supplierUnfundedMarkers are lower-cased substrings that identify an upstream
-// supplier refusing a launch because OUR account with it lacks funds. Seen in
-// prod: "insufficient_credit" / "Your account lacks credit" and "Your account
+// supplier refusing a launch because OUR account with it lacks funds. Known
+// forms: "insufficient_credit" / "Your account lacks credit" and "Your account
 // balance is too low to rent a pod" from marketplace suppliers. "account unfunded" / "unfunded"
 // covers a typed sentinel for this class. Kept specific on purpose: a
 // customer-side "insufficient balance" message must not land here — hence no

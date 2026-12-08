@@ -28,9 +28,8 @@ var (
 	// the whole supplier account, not of the offering or the request: every
 	// other launch on that provider will fail identically until someone tops
 	// the account up. The engine uses it to suspend the provider for placement
-	// (availability.FundingGate) instead of walking thousands of doomed
-	// launches into it — the 2026-09-21→23 incident, ~3,200 failed launches
-	// across 36 orgs over ~30-37h.
+	// (availability.FundingGate) instead of walking every later launch into
+	// the same refusal.
 	ErrAccountUnfunded = errors.New("provider account unfunded")
 
 	// ErrInvalidGPUType indicates the requested GPU type is not supported by the provider.
