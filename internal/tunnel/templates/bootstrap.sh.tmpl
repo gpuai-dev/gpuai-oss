@@ -113,6 +113,25 @@ command -v curl >/dev/null 2>&1 || \
 [ -x /usr/sbin/sshd ] || \
     echo "[GPU.ai] WARNING: sshd unavailable -- buyer SSH will fail"
 
+# gpuai_sha256_ok checks a downloaded file ($1) against the SHA-256 the
+# server pinned for it ($2). Everything this script downloads and then runs
+# as root goes through it, so a tampered or truncated download is discarded
+# instead of installed. No pinned value means nothing to check against. A
+# host without sha256sum cannot verify, so the download is not used.
+gpuai_sha256_ok() {
+    [ -n "$2" ] || return 0
+    if ! command -v sha256sum >/dev/null 2>&1; then
+        echo "[GPU.ai] WARNING: sha256sum unavailable, cannot verify $1 -- not using it"
+        return 1
+    fi
+    GPUAI_SHA256_GOT=$(sha256sum "$1" 2>/dev/null | cut -d' ' -f1)
+    if [ "$GPUAI_SHA256_GOT" != "$2" ]; then
+        echo "[GPU.ai] WARNING: checksum mismatch for $1 (got ${GPUAI_SHA256_GOT:-none}, want $2) -- discarding the download"
+        return 1
+    fi
+    return 0
+}
+
 # send_callback POSTs a JSON body ($1) to the engine callback URL, retrying
 # EVERY failure class -- refused, DNS, timeout, TLS, HTTP error -- because
 # curl's --retry alone only covers "transient" errors and the wider
@@ -144,6 +163,9 @@ send_callback() {
 # ============================================================
 FRP_VERSION="{{.FRPVersion}}"
 FRP_TARBALL="frp_${FRP_VERSION}_linux_amd64.tar.gz"
+# SHA-256 of that tarball, pinned with the version. Checked before anything
+# is unpacked, whichever source the download came from.
+FRP_SHA256="{{.FRPCSHA256}}"
 
 # Fast path -- image-baked frpc. Some container runtimes
 # forbid making a runtime-delivered file
@@ -204,7 +226,8 @@ while [ "$FRPC_DOWNLOADED" = false ] && [ "$(date +%s)" -lt "$FRPC_DL_DEADLINE" 
     for FRPC_URL in "${FRPC_URLS[@]}"; do
         rm -rf "$GPUAI_FRP_WORK" 2>/dev/null || true
         mkdir -p "$GPUAI_FRP_WORK"
-        if curl -fsS -L --max-time 60 -o "$GPUAI_FRP_WORK/frp.tar.gz" "$FRPC_URL"; then
+        if curl -fsS -L --max-time 60 -o "$GPUAI_FRP_WORK/frp.tar.gz" "$FRPC_URL" && \
+           gpuai_sha256_ok "$GPUAI_FRP_WORK/frp.tar.gz" "$FRP_SHA256"; then
             tar xzf "$GPUAI_FRP_WORK/frp.tar.gz" -C "$GPUAI_FRP_WORK" --no-same-owner --no-same-permissions 2>/dev/null || \
                 tar xzf "$GPUAI_FRP_WORK/frp.tar.gz" -C "$GPUAI_FRP_WORK" 2>/dev/null || true
             if [ -f "$GPUAI_FRP_WORK/frp_${FRP_VERSION}_linux_amd64/frpc" ] && \
@@ -371,6 +394,9 @@ fi
 # SSH key required. NOT boot-critical: every failure path below degrades to a
 # warning; the instance must come up SSH-usable even if the console doesn't.
 TTYD_VERSION="{{.TtydVersion}}"
+# SHA-256 of the x86_64 binary, pinned with the version. Checked before the
+# download is made executable.
+TTYD_SHA256="{{.TtydSHA256}}"
 TTYD_INSTALLED=false
 if [ "$(uname -m)" = "x86_64" ]; then
     TTYD_URLS=(
@@ -392,6 +418,7 @@ if [ "$(uname -m)" = "x86_64" ]; then
             # clobber a previously working ttyd on a transient download
             # failure.
             if curl -fsS -L --max-time 60 -o /var/tmp/gpuai-ttyd "$TTYD_URL" && \
+               gpuai_sha256_ok /var/tmp/gpuai-ttyd "$TTYD_SHA256" && \
                mv /var/tmp/gpuai-ttyd /usr/local/bin/.gpuai-ttyd.new && \
                chmod +x /usr/local/bin/.gpuai-ttyd.new && /usr/local/bin/.gpuai-ttyd.new --version >/dev/null 2>&1; then
                 mv /usr/local/bin/.gpuai-ttyd.new /usr/local/bin/ttyd
@@ -617,6 +644,10 @@ if ! command -v docker &>/dev/null; then
     echo "[GPU.ai] Installing Docker..."
     # --max-time bounds the WHOLE curl operation including its retries; the
     # apt calls the installer runs are bounded by 99gpuai-net-timeouts above.
+    # The Docker convenience script is fetched over TLS from Docker's own
+    # host and is not pinned: Docker publishes it unversioned and changes it
+    # as distributions change. It installs packages from Docker's signed apt
+    # repository. An image that already has Docker skips this step.
     curl -fsSL --retry 3 --retry-delay 5 --max-time 120 https://get.docker.com | sh 2>/dev/null || true
 fi
 if ! dpkg -s nvidia-container-toolkit &>/dev/null; then

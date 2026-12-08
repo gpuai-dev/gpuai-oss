@@ -14,6 +14,12 @@ import "time"
 // the mirror object is missing, so a late upload degrades, not breaks).
 const FRPVersion = "0.72.0"
 
+// FRPCSHA256 is the SHA-256 of frp_<FRPVersion>_linux_amd64.tar.gz as
+// published in that release's frp_sha256_checksums.txt. The bootstrap checks
+// the download against it before unpacking, whether it came from the mirror
+// or from GitHub. Update it with FRPVersion.
+const FRPCSHA256 = "daf719b32ca2778770bb92955e231a07414d754378b9af328aa2642862479804"
+
 // Startup GPU compute check budgets (bootstrap section 8b), in seconds of wall
 // time for the whole check, retries and their spacing included.
 //
@@ -45,6 +51,12 @@ const GPUCheckEnforceMaxDelay = (GPUCheckEnforceSeconds + 15) * time.Second
 // GitHub release URL when the mirror object is missing, so a late upload
 // degrades, not breaks).
 const TtydVersion = "1.7.7"
+
+// TtydSHA256 is the SHA-256 of the ttyd.x86_64 binary of release TtydVersion,
+// as published in that release's SHA256SUMS. The bootstrap checks the
+// download against it before making it executable. Update it with
+// TtydVersion.
+const TtydSHA256 = "8a217c968aba172e0dbf3f34447218dc015bc4d5e59bf51db2f2cd12b7be4f55"
 
 // BootstrapData holds all parameters for rendering the instance bootstrap script.
 // The bootstrap script downloads frpc, configures SSH, and establishes a
@@ -118,6 +130,11 @@ type BootstrapData struct {
 	// RenderBootstrap defaults it to the package-level FRPVersion pin, so
 	// callers only set it to override in tests.
 	FRPVersion string
+	// FRPCSHA256 is the SHA-256 the downloaded frp tarball must have.
+	// Optional: RenderBootstrap sets it to the package pin when FRPVersion
+	// is the pinned version. A caller that overrides FRPVersion sets the
+	// matching value here; left empty, that download is not verified.
+	FRPCSHA256 string
 	// FRPCMirrorURL is a short-lived presigned GET URL for the pinned frpc
 	// tarball on the platform's bootstrap-assets bucket. Optional: empty =>
 	// the bootstrap downloads from the upstream GitHub release only. When
@@ -144,6 +161,9 @@ type BootstrapData struct {
 	// TtydVersion is the ttyd release the bootstrap downloads. Optional:
 	// RenderBootstrap defaults it to the package-level TtydVersion pin.
 	TtydVersion string
+	// TtydSHA256 is the SHA-256 the downloaded ttyd binary must have. Same
+	// rule as FRPCSHA256.
+	TtydSHA256 string
 	// TtydMirrorURL is a short-lived presigned GET URL for the pinned ttyd
 	// binary on the bootstrap-assets bucket. Optional: empty => GitHub-only
 	// download, same posture as FRPCMirrorURL.

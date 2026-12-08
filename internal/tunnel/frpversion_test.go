@@ -19,6 +19,6 @@ func TestFRPVersionMatchesGoMod(t *testing.T) {
 		t.Fatal("go.mod does not require github.com/fatedier/frp")
 	}
 	if got := string(m[1]); got != FRPVersion {
-		t.Errorf("go.mod embeds frp %s but the bootstrap installs frpc %s; update FRPVersion in types.go to match", got, FRPVersion)
+		t.Errorf("go.mod embeds frp %s but the bootstrap installs frpc %s; update FRPVersion and FRPCSHA256 in types.go to match", got, FRPVersion)
 	}
 }

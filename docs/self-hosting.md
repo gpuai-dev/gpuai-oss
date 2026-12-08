@@ -119,6 +119,18 @@ and app ports are then served from your gpuctl host on ports from
 The tunnel path compiles and has unit tests, but the end-to-end check in this
 repository covers direct-connect mode only.
 
+The bootstrap script runs as root on the instance and downloads software:
+
+| What | From | How it is checked |
+| --- | --- | --- |
+| `frpc`, the tunnel client | The frp release on GitHub, at the version this server embeds | SHA-256 pinned in this repository, checked before it is unpacked |
+| `ttyd`, for the web console | The ttyd release on GitHub, at a pinned version | SHA-256 pinned in this repository, checked before it is made executable |
+| Docker, only on a VM image that has none | Docker's install script at `get.docker.com` | Fetched over TLS and not pinned: Docker publishes the script unversioned. It installs packages from Docker's signed apt repository |
+| NVIDIA container toolkit, only where missing | NVIDIA's apt repository | apt package signatures, with NVIDIA's key fetched over TLS |
+
+A download that fails its checksum is discarded and not installed. To avoid
+the unpinned Docker step, use supplier images that already ship Docker.
+
 ## Backups
 
 Back up Postgres. It is the only state that matters: instances, operations,

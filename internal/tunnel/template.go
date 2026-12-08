@@ -60,6 +60,9 @@ var (
 	// "570.26" — it flows into a `sort -V` comparison in the rendered shell.
 	driverFloorRegex = regexp.MustCompile(`^[0-9]+(\.[0-9]+)*$`)
 
+	// sha256Regex is a SHA-256 in lower-case hex.
+	sha256Regex = regexp.MustCompile(`^[a-f0-9]{64}$`)
+
 	// frpVersionRegex constrains FRPVersion to a dotted numeric version like
 	// "0.72.0". It is interpolated into shell variable assignments and the
 	// GitHub release URL.
@@ -374,6 +377,15 @@ func ValidateBootstrapData(data BootstrapData) error {
 		errs = append(errs, "TtydVersion must be a dotted numeric version (e.g. 1.7.7)")
 	}
 
+	// The pinned checksums render into shell assignments: 64 hex characters
+	// or nothing.
+	if data.FRPCSHA256 != "" && !sha256Regex.MatchString(data.FRPCSHA256) {
+		errs = append(errs, "FRPCSHA256 must be 64 lower-case hex characters")
+	}
+	if data.TtydSHA256 != "" && !sha256Regex.MatchString(data.TtydSHA256) {
+		errs = append(errs, "TtydSHA256 must be 64 lower-case hex characters")
+	}
+
 	// FRPCMirrorURL is optional (empty => GitHub-only download). When present
 	// it renders inside a single-quoted shell word in the bootstrap's source
 	// array, so it must be an https URL with no quote/backtick/backslash/
@@ -408,6 +420,13 @@ func RenderBootstrap(data BootstrapData) (string, error) {
 	// Same for the web-console ttyd release.
 	if data.TtydVersion == "" {
 		data.TtydVersion = TtydVersion
+	}
+	// The pinned releases are verified against their pinned checksums.
+	if data.FRPCSHA256 == "" && data.FRPVersion == FRPVersion {
+		data.FRPCSHA256 = FRPCSHA256
+	}
+	if data.TtydSHA256 == "" && data.TtydVersion == TtydVersion {
+		data.TtydSHA256 = TtydSHA256
 	}
 	if err := ValidateBootstrapData(data); err != nil {
 		return "", err
