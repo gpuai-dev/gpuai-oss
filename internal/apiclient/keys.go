@@ -7,11 +7,11 @@ import (
 	"time"
 )
 
-// SSHKey mirrors the public-API SSH key resource.
+// SSHKey mirrors the public-API SSH key resource. The API never returns the
+// key body, only its fingerprint, so there is no public_key field here.
 type SSHKey struct {
 	ID          string `json:"id"`
 	Name        string `json:"name"`
-	PublicKey   string `json:"public_key"`
 	Fingerprint string `json:"fingerprint"`
 	// AttachOnProvision reports whether this key is auto-attached to a new
 	// instance's authorized_keys at launch when no explicit --ssh-key-id is

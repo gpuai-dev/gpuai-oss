@@ -27,9 +27,9 @@ func TestKeysCreate_FromFile(t *testing.T) {
 		_ = json.NewDecoder(r.Body).Decode(&receivedBody)
 		w.WriteHeader(http.StatusCreated)
 		_ = json.NewEncoder(w).Encode(map[string]any{
+			// The API returns the fingerprint and never the key body.
 			"id":          "key-xyz",
 			"name":        receivedBody["name"],
-			"public_key":  receivedBody["public_key"],
 			"fingerprint": "SHA256:abc",
 			"created_at":  "2026-05-14T00:00:00Z",
 		})
@@ -55,5 +55,9 @@ func TestKeysCreate_FromFile(t *testing.T) {
 	}
 	if !strings.Contains(buf.String(), "key-xyz") {
 		t.Errorf("response not printed: %s", buf.String())
+	}
+	// The output must not carry a public_key field the server never fills.
+	if strings.Contains(buf.String(), "public_key") {
+		t.Errorf("output has a public_key field: %s", buf.String())
 	}
 }
