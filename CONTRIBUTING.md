@@ -15,7 +15,7 @@ add fields, do not rename or remove them.
 
 ## Setup
 
-You need Go 1.25 or newer, Docker with Compose, Node 22, Python 3.10 or newer,
+You need Go 1.26 or newer, Docker with Compose, Node 22, Python 3.10 or newer,
 and (only to regenerate the SDKs) Java 11 or newer.
 
 ```sh

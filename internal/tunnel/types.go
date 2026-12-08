@@ -12,7 +12,7 @@ import "time"
 // bump all three in lockstep, and upload the new tarball to the bucket
 // BEFORE deploying (the bootstrap falls back to the GitHub release URL if
 // the mirror object is missing, so a late upload degrades, not breaks).
-const FRPVersion = "0.67.0"
+const FRPVersion = "0.72.0"
 
 // Startup GPU compute check budgets (bootstrap section 8b), in seconds of wall
 // time for the whole check, retries and their spacing included.

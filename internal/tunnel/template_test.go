@@ -583,7 +583,7 @@ func TestValidateFRPCMirrorURL(t *testing.T) {
 	}
 
 	good := validFRPBootstrapData()
-	good.FRPCMirrorURL = "https://mirror.example.com/frp/frp_0.67.0_linux_amd64.tar.gz?X-Amz-Expires=3600&X-Amz-Signature=ab%2Fc"
+	good.FRPCMirrorURL = "https://mirror.example.com/frp/frp_0.72.0_linux_amd64.tar.gz?X-Amz-Expires=3600&X-Amz-Signature=ab%2Fc"
 	if err := ValidateBootstrapData(good); err != nil {
 		t.Errorf("ValidateBootstrapData rejected a presigned-shaped URL: %v", err)
 	}
@@ -603,7 +603,7 @@ func TestRenderBootstrap_FRPVersionPin(t *testing.T) {
 	}
 
 	badVer := validFRPBootstrapData()
-	badVer.FRPVersion = "0.67.0; curl evil"
+	badVer.FRPVersion = "0.72.0; curl evil"
 	if err := ValidateBootstrapData(badVer); err == nil {
 		t.Error("ValidateBootstrapData accepted a shell-unsafe FRPVersion; want error")
 	}

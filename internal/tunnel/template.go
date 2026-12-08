@@ -55,7 +55,7 @@ var (
 	driverFloorRegex = regexp.MustCompile(`^[0-9]+(\.[0-9]+)*$`)
 
 	// frpVersionRegex constrains FRPVersion to a dotted numeric version like
-	// "0.67.0" — it is interpolated into shell variable assignments and the
+	// "0.72.0". It is interpolated into shell variable assignments and the
 	// GitHub release URL.
 	frpVersionRegex = regexp.MustCompile(`^[0-9]+(\.[0-9]+)*$`)
 
@@ -306,7 +306,7 @@ func ValidateBootstrapData(data BootstrapData) error {
 	// FRPVersion is optional (RenderBootstrap defaults it to the package pin)
 	// but when set it renders into shell assignments and a URL path.
 	if data.FRPVersion != "" && !frpVersionRegex.MatchString(data.FRPVersion) {
-		errs = append(errs, "FRPVersion must be a dotted numeric version (e.g. 0.67.0)")
+		errs = append(errs, "FRPVersion must be a dotted numeric version (e.g. 0.72.0)")
 	}
 
 	// TtydVersion mirrors FRPVersion: optional (defaulted by RenderBootstrap),

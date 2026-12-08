@@ -126,7 +126,7 @@ API key. This step connects a GPU.ai account. After it, launches on GPU.ai
 offerings rent real machines and are billed to your GPU.ai balance.
 
 ```sh
-make build                 # ./bin/gpu, needs Go 1.25 or newer
+make build                 # ./bin/gpu, needs Go 1.26 or newer
 ./bin/gpu login --cloud
 docker compose -f deploy/docker-compose.yml --profile mock up -d
 ./bin/gpu pricing -o table
@@ -192,7 +192,7 @@ Three things to know about the prebuilt CLI on a self-hosted server:
 - It ends an instance with `gpu instances delete <id>`.
 
 **From source.** The CLI in `cmd/gpu` has only the commands this server
-supports, and `gpu login` stores a key for your own server. It needs Go 1.25
+supports, and `gpu login` stores a key for your own server. It needs Go 1.26
 or newer.
 
 ```sh

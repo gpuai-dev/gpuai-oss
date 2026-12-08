@@ -28,7 +28,7 @@ func TestRenderBootstrapShellSyntax(t *testing.T) {
 	// Mirror variant: a presigned-URL-shaped mirror (query string with & and %)
 	// rendered into the FRPC_URLS array must not break shell parsing.
 	mirror := baseBootstrap()
-	mirror.FRPCMirrorURL = "https://mirror.example.com/frp/frp_0.67.0_linux_amd64.tar.gz?X-Amz-Algorithm=AWS4-HMAC-SHA256&X-Amz-Expires=3600&X-Amz-Signature=ab%2Fc"
+	mirror.FRPCMirrorURL = "https://mirror.example.com/frp/frp_0.72.0_linux_amd64.tar.gz?X-Amz-Algorithm=AWS4-HMAC-SHA256&X-Amz-Expires=3600&X-Amz-Signature=ab%2Fc"
 
 	// Console variant: app + web terminal in one render (v76) — the ttyd install,
 	// console-entry heredoc, and supervised launch are all new shell.

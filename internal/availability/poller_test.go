@@ -404,7 +404,7 @@ func TestPoller_DropsSpotOfferingsSitewide(t *testing.T) {
 
 	// Redis is unreachable so the poll lands in the in-process fallback; the
 	// guard runs before either write, so the assertion is identical.
-	unreachable := redis.NewClient(&redis.Options{Addr: "127.0.0.1:1", DialTimeout: 50 * time.Millisecond, MaxRetries: -1})
+	unreachable := redis.NewClient(&redis.Options{Addr: "127.0.0.1:1", DialTimeout: 50 * time.Millisecond, MaxRetries: -1, DialerRetries: 1})
 	cache := NewCache(unreachable, 90*time.Second)
 
 	poller := &Poller{
@@ -805,7 +805,7 @@ func TestPoll_SeedsLocalFallback(t *testing.T) {
 	registry := provider.NewRegistry()
 	registry.Register(newFakeProvider("stable", sampleOfferings("stable")))
 
-	unreachable := redis.NewClient(&redis.Options{Addr: "127.0.0.1:1", DialTimeout: 50 * time.Millisecond, MaxRetries: -1})
+	unreachable := redis.NewClient(&redis.Options{Addr: "127.0.0.1:1", DialTimeout: 50 * time.Millisecond, MaxRetries: -1, DialerRetries: 1})
 	cache := NewCache(unreachable, 90*time.Second)
 
 	poller := &Poller{
@@ -842,7 +842,7 @@ func TestPoll_SeedsLocalFallback(t *testing.T) {
 // nothing, so a dead or wedged poller degrades to the old loud empty-catalog
 // failure instead of silently freezing prices and stock forever.
 func TestLocalFallback_ExpiresWithTTL(t *testing.T) {
-	unreachable := redis.NewClient(&redis.Options{Addr: "127.0.0.1:1", DialTimeout: 50 * time.Millisecond, MaxRetries: -1})
+	unreachable := redis.NewClient(&redis.Options{Addr: "127.0.0.1:1", DialTimeout: 50 * time.Millisecond, MaxRetries: -1, DialerRetries: 1})
 	cache := NewCache(unreachable, 60*time.Millisecond)
 	cache.SetLocalOfferings([]AvailableOffering{{GPUModel: "h100_sxm"}})
 	cache.SetLocalStaffOfferings([]StaffOffering{{GPUModel: "h100_sxm"}})
