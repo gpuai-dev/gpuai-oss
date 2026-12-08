@@ -12,6 +12,7 @@ export * from './GetHealth200Response';
 export * from './IncludeItem';
 export * from './Instance';
 export * from './InstanceConnection';
+export * from './InstanceConnectionCredentialsWithheld';
 export * from './InstancePage';
 export * from './ListRegistryCredentials200Response';
 export * from './Operation';

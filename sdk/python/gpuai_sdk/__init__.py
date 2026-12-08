@@ -47,6 +47,7 @@ __all__ = [
     "IncludeItem",
     "Instance",
     "InstanceConnection",
+    "InstanceConnectionCredentialsWithheld",
     "InstancePage",
     "ListRegistryCredentials200Response",
     "Operation",
@@ -96,6 +97,7 @@ from gpuai_sdk.models.get_health200_response import GetHealth200Response as GetH
 from gpuai_sdk.models.include_item import IncludeItem as IncludeItem
 from gpuai_sdk.models.instance import Instance as Instance
 from gpuai_sdk.models.instance_connection import InstanceConnection as InstanceConnection
+from gpuai_sdk.models.instance_connection_credentials_withheld import InstanceConnectionCredentialsWithheld as InstanceConnectionCredentialsWithheld
 from gpuai_sdk.models.instance_page import InstancePage as InstancePage
 from gpuai_sdk.models.list_registry_credentials200_response import ListRegistryCredentials200Response as ListRegistryCredentials200Response
 from gpuai_sdk.models.operation import Operation as Operation

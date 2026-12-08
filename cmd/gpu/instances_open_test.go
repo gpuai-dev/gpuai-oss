@@ -185,3 +185,98 @@ func TestInstancesOpen_NotRunningErrors(t *testing.T) {
 		t.Fatalf("expected a no-connection error, got: %v", err)
 	}
 }
+
+// readOnlyKeyServer mirrors the server contract for a key that is read-only
+// for instances: every read returns 200 without the password, and the
+// credential opt-in adds connection.credentials_withheld saying why. Requests
+// are recorded in *queries.
+func readOnlyKeyServer(t *testing.T, queries *[]string) {
+	t.Helper()
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		*queries = append(*queries, r.URL.RawQuery)
+		conn := map[string]any{
+			"hostname": "frp.example.com", "port": 10042,
+			"ssh_command":  "ssh -p 10042 root@frp.example.com",
+			"app_url":      "https://gpu-abc.apps.example.com",
+			"terminal_url": "https://gpu-abc-term.apps.example.com",
+			"app_user":     "gpuai",
+		}
+		if r.URL.Query().Get("include") == "credentials" {
+			conn["credentials_withheld"] = map[string]any{
+				"reason": "insufficient_scope", "required_scope": "instances:write",
+				"detail": "This API key is read-only for instances, so the web console password is not included.",
+			}
+		}
+		_ = json.NewEncoder(w).Encode(map[string]any{
+			"id": "gpu-abc", "status": "running", "gpu_type": "l40",
+			"gpu_count": 1, "tier": "on_demand", "region": "us-east",
+			"price_per_hour": 0.99, "created_at": "2026-07-31T00:00:00Z",
+			"connection": conn,
+		})
+	}))
+	t.Cleanup(srv.Close)
+	t.Setenv("GPUAI_API_KEY", "gpuai_live_test")
+	t.Setenv("GPUAI_API_BASE", srv.URL)
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+}
+
+// TestInstancesOpen_ReadOnlyKey: a key that may not read the console password
+// still gets the URL, and the output says why the password is missing.
+func TestInstancesOpen_ReadOnlyKey(t *testing.T) {
+	var queries []string
+	readOnlyKeyServer(t, &queries)
+	orig := execOpenBrowser
+	execOpenBrowser = func(url string) error { return nil }
+	t.Cleanup(func() { execOpenBrowser = orig })
+
+	out, err := runOpen(t, "--terminal", "--print", "gpu-abc")
+	if err != nil {
+		t.Fatalf("execute: %v", err)
+	}
+	for _, w := range []string{"https://gpu-abc-term.apps.example.com", "gpuai / (not shown", "instances:write"} {
+		if !strings.Contains(out, w) {
+			t.Errorf("output missing %q in: %s", w, out)
+		}
+	}
+	if len(queries) != 1 || queries[0] != "include=credentials" {
+		t.Errorf("requests = %q, want the one credential read", queries)
+	}
+}
+
+// TestInstancesGet_ReadOnlyKey: `gpu instances get` keeps working for a key
+// that can only read instances. It shows everything but the password, as a
+// table and as JSON, and explains the gap on stderr.
+func TestInstancesGet_ReadOnlyKey(t *testing.T) {
+	for _, format := range []string{"table", "json"} {
+		t.Run(format, func(t *testing.T) {
+			var queries []string
+			readOnlyKeyServer(t, &queries)
+			root := newRootCmd()
+			root.SetArgs([]string{"instances", "get", "gpu-abc", "-o", format})
+			stdout, stderr := &bytes.Buffer{}, &bytes.Buffer{}
+			root.SetOut(stdout)
+			root.SetErr(stderr)
+			if err := root.Execute(); err != nil {
+				t.Fatalf("execute: %v (stderr=%s)", err, stderr.String())
+			}
+			if !strings.Contains(stdout.String(), "gpu-abc") || !strings.Contains(stdout.String(), "frp.example.com") {
+				t.Errorf("stdout lost the instance detail: %s", stdout.String())
+			}
+			if !strings.Contains(stderr.String(), "instances:write") {
+				t.Errorf("stderr does not explain the missing password: %s", stderr.String())
+			}
+			if format == "json" {
+				var parsed map[string]any
+				if err := json.Unmarshal(stdout.Bytes(), &parsed); err != nil {
+					t.Fatalf("stdout is not clean JSON: %v\n%s", err, stdout.String())
+				}
+				// The marker is carried through for scripts to read.
+				if !strings.Contains(stdout.String(), `"credentials_withheld"`) || !strings.Contains(stdout.String(), `"insufficient_scope"`) {
+					t.Errorf("JSON output lost the withheld marker: %s", stdout.String())
+				}
+			} else if !strings.Contains(stdout.String(), "gpuai / (password not shown)") {
+				t.Errorf("table does not mark the password as not shown: %s", stdout.String())
+			}
+		})
+	}
+}

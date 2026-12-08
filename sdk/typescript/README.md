@@ -72,6 +72,7 @@ All URIs are relative to *http://localhost:8080/v1*
 - [IncludeItem](docs/IncludeItem.md)
 - [Instance](docs/Instance.md)
 - [InstanceConnection](docs/InstanceConnection.md)
+- [InstanceConnectionCredentialsWithheld](docs/InstanceConnectionCredentialsWithheld.md)
 - [InstancePage](docs/InstancePage.md)
 - [ListRegistryCredentials200Response](docs/ListRegistryCredentials200Response.md)
 - [Operation](docs/Operation.md)

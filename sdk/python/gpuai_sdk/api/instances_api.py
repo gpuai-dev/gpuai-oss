@@ -628,7 +628,7 @@ class InstancesApi:
     def get_instance(
         self,
         id: StrictStr,
-        include: Annotated[Optional[StrictStr], Field(description="Opt-in expansion. `credentials` restores connection.app_password on this single-instance read — the only surface that returns the web-console basic-auth password. Omitted by default so bare reads can be logged without leaking the secret. Any other value is a 400 validation_failed. The list endpoint and operation reads never return the password, with or without this parameter.")] = None,
+        include: Annotated[Optional[StrictStr], Field(description="Opt-in expansion. `credentials` restores connection.app_password on this single-instance read, the only surface that returns the web-console basic-auth password. Omitted by default so bare reads can be logged without leaking the secret. Any other value is a 400 validation_failed. The list endpoint and operation reads never return the password, with or without this parameter. The password is returned only to a key with instances write access. A key that can only read instances gets the same 200 without app_password, with connection.credentials_withheld saying why.")] = None,
         _request_timeout: Union[
             None,
             Annotated[StrictFloat, Field(gt=0)],
@@ -647,7 +647,7 @@ class InstancesApi:
 
         :param id: (required)
         :type id: str
-        :param include: Opt-in expansion. `credentials` restores connection.app_password on this single-instance read — the only surface that returns the web-console basic-auth password. Omitted by default so bare reads can be logged without leaking the secret. Any other value is a 400 validation_failed. The list endpoint and operation reads never return the password, with or without this parameter.
+        :param include: Opt-in expansion. `credentials` restores connection.app_password on this single-instance read, the only surface that returns the web-console basic-auth password. Omitted by default so bare reads can be logged without leaking the secret. Any other value is a 400 validation_failed. The list endpoint and operation reads never return the password, with or without this parameter. The password is returned only to a key with instances write access. A key that can only read instances gets the same 200 without app_password, with connection.credentials_withheld saying why.
         :type include: str
         :param _request_timeout: timeout setting for this request. If one
                                  number provided, it will be total request
@@ -700,7 +700,7 @@ class InstancesApi:
     def get_instance_with_http_info(
         self,
         id: StrictStr,
-        include: Annotated[Optional[StrictStr], Field(description="Opt-in expansion. `credentials` restores connection.app_password on this single-instance read — the only surface that returns the web-console basic-auth password. Omitted by default so bare reads can be logged without leaking the secret. Any other value is a 400 validation_failed. The list endpoint and operation reads never return the password, with or without this parameter.")] = None,
+        include: Annotated[Optional[StrictStr], Field(description="Opt-in expansion. `credentials` restores connection.app_password on this single-instance read, the only surface that returns the web-console basic-auth password. Omitted by default so bare reads can be logged without leaking the secret. Any other value is a 400 validation_failed. The list endpoint and operation reads never return the password, with or without this parameter. The password is returned only to a key with instances write access. A key that can only read instances gets the same 200 without app_password, with connection.credentials_withheld saying why.")] = None,
         _request_timeout: Union[
             None,
             Annotated[StrictFloat, Field(gt=0)],
@@ -719,7 +719,7 @@ class InstancesApi:
 
         :param id: (required)
         :type id: str
-        :param include: Opt-in expansion. `credentials` restores connection.app_password on this single-instance read — the only surface that returns the web-console basic-auth password. Omitted by default so bare reads can be logged without leaking the secret. Any other value is a 400 validation_failed. The list endpoint and operation reads never return the password, with or without this parameter.
+        :param include: Opt-in expansion. `credentials` restores connection.app_password on this single-instance read, the only surface that returns the web-console basic-auth password. Omitted by default so bare reads can be logged without leaking the secret. Any other value is a 400 validation_failed. The list endpoint and operation reads never return the password, with or without this parameter. The password is returned only to a key with instances write access. A key that can only read instances gets the same 200 without app_password, with connection.credentials_withheld saying why.
         :type include: str
         :param _request_timeout: timeout setting for this request. If one
                                  number provided, it will be total request
@@ -772,7 +772,7 @@ class InstancesApi:
     def get_instance_without_preload_content(
         self,
         id: StrictStr,
-        include: Annotated[Optional[StrictStr], Field(description="Opt-in expansion. `credentials` restores connection.app_password on this single-instance read — the only surface that returns the web-console basic-auth password. Omitted by default so bare reads can be logged without leaking the secret. Any other value is a 400 validation_failed. The list endpoint and operation reads never return the password, with or without this parameter.")] = None,
+        include: Annotated[Optional[StrictStr], Field(description="Opt-in expansion. `credentials` restores connection.app_password on this single-instance read, the only surface that returns the web-console basic-auth password. Omitted by default so bare reads can be logged without leaking the secret. Any other value is a 400 validation_failed. The list endpoint and operation reads never return the password, with or without this parameter. The password is returned only to a key with instances write access. A key that can only read instances gets the same 200 without app_password, with connection.credentials_withheld saying why.")] = None,
         _request_timeout: Union[
             None,
             Annotated[StrictFloat, Field(gt=0)],
@@ -791,7 +791,7 @@ class InstancesApi:
 
         :param id: (required)
         :type id: str
-        :param include: Opt-in expansion. `credentials` restores connection.app_password on this single-instance read — the only surface that returns the web-console basic-auth password. Omitted by default so bare reads can be logged without leaking the secret. Any other value is a 400 validation_failed. The list endpoint and operation reads never return the password, with or without this parameter.
+        :param include: Opt-in expansion. `credentials` restores connection.app_password on this single-instance read, the only surface that returns the web-console basic-auth password. Omitted by default so bare reads can be logged without leaking the secret. Any other value is a 400 validation_failed. The list endpoint and operation reads never return the password, with or without this parameter. The password is returned only to a key with instances write access. A key that can only read instances gets the same 200 without app_password, with connection.credentials_withheld saying why.
         :type include: str
         :param _request_timeout: timeout setting for this request. If one
                                  number provided, it will be total request

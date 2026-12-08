@@ -25,6 +25,7 @@ from gpuai_sdk.models.get_health200_response import GetHealth200Response
 from gpuai_sdk.models.include_item import IncludeItem
 from gpuai_sdk.models.instance import Instance
 from gpuai_sdk.models.instance_connection import InstanceConnection
+from gpuai_sdk.models.instance_connection_credentials_withheld import InstanceConnectionCredentialsWithheld
 from gpuai_sdk.models.instance_page import InstancePage
 from gpuai_sdk.models.list_registry_credentials200_response import ListRegistryCredentials200Response
 from gpuai_sdk.models.operation import Operation

@@ -90,6 +90,17 @@ type ConnectionInfo struct {
 	// same AppUser/AppPassword login. Empty when the server does not provision
 	// a console (it needs the optional tunnel).
 	TerminalURL string `json:"terminal_url,omitempty"`
+	// CredentialsWithheld is set when the credential read was asked for and
+	// the instance has a console password, but the API key may not read it
+	// (it needs instances:write). AppPassword is empty then.
+	CredentialsWithheld *CredentialsWithheld `json:"credentials_withheld,omitempty"`
+}
+
+// CredentialsWithheld mirrors the server's connection.credentials_withheld.
+type CredentialsWithheld struct {
+	Reason        string `json:"reason"`
+	RequiredScope string `json:"required_scope"`
+	Detail        string `json:"detail"`
 }
 
 // Operation mirrors GET /v1/operations/{id}. State is one of

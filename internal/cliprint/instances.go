@@ -190,7 +190,12 @@ func InstanceDetail(format string, w io.Writer, it apiclient.Instance) error {
 			if it.Connection.TerminalURL != "" {
 				fmt.Fprintf(tw, "Console:\t%s\n", it.Connection.TerminalURL)
 			}
-			if it.Connection.AppUser != "" {
+			// The API marks a password it left out because the key in use
+			// may not read it (it needs instances:write); the command says
+			// why on stderr.
+			if it.Connection.AppUser != "" && it.Connection.CredentialsWithheld != nil {
+				fmt.Fprintf(tw, "App Login:\t%s / (password not shown)\n", it.Connection.AppUser)
+			} else if it.Connection.AppUser != "" {
 				fmt.Fprintf(tw, "App Login:\t%s / %s\n", it.Connection.AppUser, it.Connection.AppPassword)
 			}
 		}

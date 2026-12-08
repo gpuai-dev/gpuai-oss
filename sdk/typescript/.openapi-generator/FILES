@@ -15,6 +15,7 @@ docs/GpuTypesApi.md
 docs/IncludeItem.md
 docs/Instance.md
 docs/InstanceConnection.md
+docs/InstanceConnectionCredentialsWithheld.md
 docs/InstancePage.md
 docs/InstancesApi.md
 docs/ListRegistryCredentials200Response.md
@@ -57,6 +58,7 @@ src/models/GetHealth200Response.ts
 src/models/IncludeItem.ts
 src/models/Instance.ts
 src/models/InstanceConnection.ts
+src/models/InstanceConnectionCredentialsWithheld.ts
 src/models/InstancePage.ts
 src/models/ListRegistryCredentials200Response.ts
 src/models/Operation.ts

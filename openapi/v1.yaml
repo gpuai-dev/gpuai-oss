@@ -238,11 +238,14 @@ paths:
             enum: [credentials]
           description: >-
             Opt-in expansion. `credentials` restores connection.app_password
-            on this single-instance read — the only surface that returns the
+            on this single-instance read, the only surface that returns the
             web-console basic-auth password. Omitted by default so bare reads
             can be logged without leaking the secret. Any other value is a
             400 validation_failed. The list endpoint and operation reads
-            never return the password, with or without this parameter.
+            never return the password, with or without this parameter. The
+            password is returned only to a key with instances write access.
+            A key that can only read instances gets the same 200 without
+            app_password, with connection.credentials_withheld saying why.
       responses:
         "200":
           description: OK
@@ -680,6 +683,19 @@ components:
             terminal_url:
               type: string
               description: HTTPS URL of the browser web console (a shell on the instance, no SSH key required), e.g. https://gpu-abcd1234-term.apps.example.com. Guarded by the same app_user/app_password login. Present only on running instances provisioned with the console, which needs the optional tunnel.
+            credentials_withheld:
+              type: object
+              description: Present only when include=credentials was sent, the instance has a web console password, and the API key may not read it. The password is returned only to a key with instances write access; a key that can only read gets the same 200 without app_password and with this object saying why.
+              properties:
+                reason:
+                  type: string
+                  description: Stable code. `insufficient_scope` is the only value.
+                required_scope:
+                  type: string
+                  description: The scope a key needs to read the password, `instances:write`.
+                detail:
+                  type: string
+                  description: The same explanation for a person.
         disk_gb:
           type: integer
           description: >-

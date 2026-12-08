@@ -70,10 +70,15 @@ func newInstancesGetCmd() *cobra.Command {
 		RunE: func(cmd *cobra.Command, args []string) error {
 			deps := depsFromCtx(cmd.Context())
 			// `gpu instances get` renders the App Login line, so it opts in
-			// to the credential read (?include=credentials).
-			inst, err := deps.Client.GetInstanceWithCredentials(cmd.Context(), args[0])
+			// to the credential read (?include=credentials). A key that can
+			// only read instances gets the detail without the password, and
+			// the response says so.
+			inst, withheld, err := getInstanceForDisplay(cmd.Context(), deps.Client, args[0])
 			if err != nil {
 				return mapClientError(err)
+			}
+			if withheld {
+				fmt.Fprintln(cmd.ErrOrStderr(), "Web console password "+credentialsWithheldNote+".")
 			}
 			return cliprint.InstanceDetail(deps.Output, cmd.OutOrStdout(), inst)
 		},

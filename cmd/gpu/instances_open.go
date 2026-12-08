@@ -43,8 +43,9 @@ func newInstancesOpenCmd() *cobra.Command {
 		RunE: func(cmd *cobra.Command, args []string) error {
 			deps := depsFromCtx(cmd.Context())
 			// This command prints the basic-auth login, so it opts in to the
-			// credential read (?include=credentials).
-			inst, err := deps.Client.GetInstanceWithCredentials(cmd.Context(), args[0])
+			// credential read (?include=credentials). A key that can only read
+			// instances still gets the URL, without the password.
+			inst, withheld, err := getInstanceForDisplay(cmd.Context(), deps.Client, args[0])
 			if err != nil {
 				return mapClientError(err)
 			}
@@ -67,7 +68,9 @@ func newInstancesOpenCmd() *cobra.Command {
 				openURL = inst.Connection.AppURL
 				fmt.Fprintf(out, "App URL: %s\n", openURL)
 			}
-			if inst.Connection.AppUser != "" {
+			if withheld && inst.Connection.AppUser != "" {
+				fmt.Fprintf(out, "Login:   %s / (%s)\n", inst.Connection.AppUser, credentialsWithheldNote)
+			} else if inst.Connection.AppUser != "" {
 				fmt.Fprintf(out, "Login:   %s / %s\n", inst.Connection.AppUser, inst.Connection.AppPassword)
 			} else {
 				fmt.Fprintln(out, "Login:   not available for this instance")

@@ -14,6 +14,7 @@ docs/GpuTypesApi.md
 docs/IncludeItem.md
 docs/Instance.md
 docs/InstanceConnection.md
+docs/InstanceConnectionCredentialsWithheld.md
 docs/InstancePage.md
 docs/InstancesApi.md
 docs/ListRegistryCredentials200Response.md
@@ -60,6 +61,7 @@ gpuai_sdk/models/gpu_type_page.py
 gpuai_sdk/models/include_item.py
 gpuai_sdk/models/instance.py
 gpuai_sdk/models/instance_connection.py
+gpuai_sdk/models/instance_connection_credentials_withheld.py
 gpuai_sdk/models/instance_page.py
 gpuai_sdk/models/list_registry_credentials200_response.py
 gpuai_sdk/models/operation.py
@@ -80,4 +82,5 @@ setup.cfg
 setup.py
 test-requirements.txt
 test/__init__.py
+test/test_instance_connection_credentials_withheld.py
 tox.ini

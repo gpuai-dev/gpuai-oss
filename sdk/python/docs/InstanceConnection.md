@@ -12,6 +12,7 @@ Name | Type | Description | Notes
 **app_user** | **str** | HTTP Basic Auth username for app_url and terminal_url. Present when app_url or terminal_url is. | [optional] 
 **app_password** | **str** | HTTP Basic Auth password for app_url and terminal_url. Treat as a secret. OMITTED by default from all reads — returned only on GET /instances/{id}?include&#x3D;credentials (same persistence availability as app_user); the list endpoint and operation results never include it. | [optional] 
 **terminal_url** | **str** | HTTPS URL of the browser web console (a shell on the instance, no SSH key required), e.g. https://gpu-abcd1234-term.apps.example.com. Guarded by the same app_user/app_password login. Present only on running instances provisioned with the console, which needs the optional tunnel. | [optional] 
+**credentials_withheld** | [**InstanceConnectionCredentialsWithheld**](InstanceConnectionCredentialsWithheld.md) |  | [optional] 
 
 ## Example
 

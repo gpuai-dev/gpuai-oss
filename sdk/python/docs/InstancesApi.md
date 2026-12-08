@@ -212,7 +212,7 @@ with gpuai_sdk.ApiClient(configuration) as api_client:
     # Create an instance of the API class
     api_instance = gpuai_sdk.InstancesApi(api_client)
     id = 'id_example' # str | 
-    include = 'include_example' # str | Opt-in expansion. `credentials` restores connection.app_password on this single-instance read — the only surface that returns the web-console basic-auth password. Omitted by default so bare reads can be logged without leaking the secret. Any other value is a 400 validation_failed. The list endpoint and operation reads never return the password, with or without this parameter. (optional)
+    include = 'include_example' # str | Opt-in expansion. `credentials` restores connection.app_password on this single-instance read, the only surface that returns the web-console basic-auth password. Omitted by default so bare reads can be logged without leaking the secret. Any other value is a 400 validation_failed. The list endpoint and operation reads never return the password, with or without this parameter. The password is returned only to a key with instances write access. A key that can only read instances gets the same 200 without app_password, with connection.credentials_withheld saying why. (optional)
 
     try:
         # Get an instance
@@ -231,7 +231,7 @@ with gpuai_sdk.ApiClient(configuration) as api_client:
 Name | Type | Description  | Notes
 ------------- | ------------- | ------------- | -------------
  **id** | **str**|  | 
- **include** | **str**| Opt-in expansion. &#x60;credentials&#x60; restores connection.app_password on this single-instance read — the only surface that returns the web-console basic-auth password. Omitted by default so bare reads can be logged without leaking the secret. Any other value is a 400 validation_failed. The list endpoint and operation reads never return the password, with or without this parameter. | [optional] 
+ **include** | **str**| Opt-in expansion. &#x60;credentials&#x60; restores connection.app_password on this single-instance read, the only surface that returns the web-console basic-auth password. Omitted by default so bare reads can be logged without leaking the secret. Any other value is a 400 validation_failed. The list endpoint and operation reads never return the password, with or without this parameter. The password is returned only to a key with instances write access. A key that can only read instances gets the same 200 without app_password, with connection.credentials_withheld saying why. | [optional] 
 
 ### Return type
 

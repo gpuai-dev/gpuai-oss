@@ -135,6 +135,33 @@ type ConnectionInfo struct {
 	// instances provisioned with the console (terminal_port non-NULL) —
 	// pre-v76 instances have no ttyd on board and omit it.
 	TerminalURL string `json:"terminal_url,omitempty"`
+	// CredentialsWithheld is set only when the caller asked for
+	// ?include=credentials, the instance has a console password, and the
+	// API key may not read it. It tells the caller the password exists and
+	// why it is absent, so a missing app_password is never mistaken for
+	// "this instance has no login".
+	CredentialsWithheld *CredentialsWithheld `json:"credentials_withheld,omitempty"`
+}
+
+// CredentialsWithheld explains a console password left out of a response.
+type CredentialsWithheld struct {
+	// Reason is a stable code. "insufficient_scope" is the only value today.
+	Reason string `json:"reason"`
+	// RequiredScope is the scope a key needs to read the password.
+	RequiredScope string `json:"required_scope"`
+	// Detail is the same explanation for a person.
+	Detail string `json:"detail"`
+}
+
+// credentialsWithheldForScope is the marker for a key that can read instances
+// but not act on them.
+func credentialsWithheldForScope() *CredentialsWithheld {
+	return &CredentialsWithheld{
+		Reason:        "insufficient_scope",
+		RequiredScope: "instances:write",
+		Detail: "This API key is read-only for instances, so the web console password is not included. " +
+			"A key with instances write access can read console credentials.",
+	}
 }
 
 // maxLaunchGPUCount is the most GPUs ONE launch may request. Named so the
@@ -1365,6 +1392,9 @@ func (deps PublicDeps) handleListInstances(w http.ResponseWriter, r *http.Reques
 //
 // ?include=credentials opts in to connection.app_password on this
 // single-instance read — the only public surface that returns it.
+// The password is returned only to a key with instances:write. A key that can
+// only read gets the same 200 without the password and with
+// connection.credentials_withheld saying why.
 func (deps PublicDeps) handleGetInstance(w http.ResponseWriter, r *http.Request) {
 	apiKey := APIKeyFromContext(r.Context())
 	if apiKey == nil {
@@ -1382,6 +1412,23 @@ func (deps PublicDeps) handleGetInstance(w http.ResponseWriter, r *http.Request)
 			"Invalid include: must be credentials")
 		return
 	}
+	// The web-console password is a root shell on the instance, so reading it
+	// takes the same scope as every other way of acting on an instance
+	// (instances:write), not the read scope this route is served under. A
+	// key without it still gets its normal 200, so a client that sends the
+	// opt-in on every detail read keeps working, with the password left out
+	// and an explicit marker in its place.
+	//
+	// The scopes are read from the key itself, the same column the auth
+	// middleware parsed; a key whose scopes do not parse cannot read it.
+	withholdCredentials := false
+	if includeCredentials {
+		scopes, err := ParseScopes(apiKey.Scopes)
+		if err != nil || !scopes.Allows("instances", string(ScopeWrite)) {
+			includeCredentials = false
+			withholdCredentials = true
+		}
+	}
 	id := r.PathValue("id")
 	store := deps.resolveInstanceStore()
 	inst, err := store.GetInstanceForOrg(r.Context(), id, apiKey.OrgID)
@@ -1394,9 +1441,15 @@ func (deps PublicDeps) handleGetInstance(w http.ResponseWriter, r *http.Request)
 		WriteProblem(w, r, http.StatusInternalServerError, "internal_error", "Failed to fetch instance")
 		return
 	}
+	out := instanceToPublic(inst, deps.frpHost(), deps.appsHost(), includeCredentials)
+	// Say so only when a password was actually left out: app_user is set
+	// exactly when the instance has a stored login to go with its URLs.
+	if withholdCredentials && out.Connection != nil && out.Connection.AppUser != "" {
+		out.Connection.CredentialsWithheld = credentialsWithheldForScope()
+	}
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(http.StatusOK)
-	_ = json.NewEncoder(w).Encode(instanceToPublic(inst, deps.frpHost(), deps.appsHost(), includeCredentials))
+	_ = json.NewEncoder(w).Encode(out)
 }
 
 // handlePatchInstance serves PATCH /v1/instances/{id}. Only the `name`

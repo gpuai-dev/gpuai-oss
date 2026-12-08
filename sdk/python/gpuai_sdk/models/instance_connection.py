@@ -19,6 +19,7 @@ import json
 
 from pydantic import BaseModel, ConfigDict, Field, StrictInt, StrictStr
 from typing import Any, ClassVar, Dict, List, Optional
+from gpuai_sdk.models.instance_connection_credentials_withheld import InstanceConnectionCredentialsWithheld
 from typing import Optional, Set
 from typing_extensions import Self
 from pydantic_core import to_jsonable_python
@@ -34,7 +35,8 @@ class InstanceConnection(BaseModel):
     app_user: Optional[StrictStr] = Field(default=None, description="HTTP Basic Auth username for app_url and terminal_url. Present when app_url or terminal_url is.")
     app_password: Optional[StrictStr] = Field(default=None, description="HTTP Basic Auth password for app_url and terminal_url. Treat as a secret. OMITTED by default from all reads — returned only on GET /instances/{id}?include=credentials (same persistence availability as app_user); the list endpoint and operation results never include it.")
     terminal_url: Optional[StrictStr] = Field(default=None, description="HTTPS URL of the browser web console (a shell on the instance, no SSH key required), e.g. https://gpu-abcd1234-term.apps.example.com. Guarded by the same app_user/app_password login. Present only on running instances provisioned with the console, which needs the optional tunnel.")
-    __properties: ClassVar[List[str]] = ["hostname", "port", "ssh_command", "app_url", "app_user", "app_password", "terminal_url"]
+    credentials_withheld: Optional[InstanceConnectionCredentialsWithheld] = None
+    __properties: ClassVar[List[str]] = ["hostname", "port", "ssh_command", "app_url", "app_user", "app_password", "terminal_url", "credentials_withheld"]
 
     model_config = ConfigDict(
         validate_by_name=True,
@@ -75,6 +77,9 @@ class InstanceConnection(BaseModel):
             exclude=excluded_fields,
             exclude_none=True,
         )
+        # override the default output from pydantic by calling `to_dict()` of credentials_withheld
+        if self.credentials_withheld:
+            _dict['credentials_withheld'] = self.credentials_withheld.to_dict()
         return _dict
 
     @classmethod
@@ -93,7 +98,8 @@ class InstanceConnection(BaseModel):
             "app_url": obj.get("app_url"),
             "app_user": obj.get("app_user"),
             "app_password": obj.get("app_password"),
-            "terminal_url": obj.get("terminal_url")
+            "terminal_url": obj.get("terminal_url"),
+            "credentials_withheld": InstanceConnectionCredentialsWithheld.from_dict(obj["credentials_withheld"]) if obj.get("credentials_withheld") is not None else None
         })
         return _obj
 

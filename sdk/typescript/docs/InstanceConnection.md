@@ -13,6 +13,7 @@ Name | Type
 `appUser` | string
 `appPassword` | string
 `terminalUrl` | string
+`credentialsWithheld` | [InstanceConnectionCredentialsWithheld](InstanceConnectionCredentialsWithheld.md)
 
 ## Example
 
@@ -28,6 +29,7 @@ const example = {
   "appUser": null,
   "appPassword": null,
   "terminalUrl": null,
+  "credentialsWithheld": null,
 } satisfies InstanceConnection
 
 console.log(example)

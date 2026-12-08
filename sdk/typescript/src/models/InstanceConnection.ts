@@ -13,6 +13,14 @@
  */
 
 import { mapValues } from '../runtime';
+import type { InstanceConnectionCredentialsWithheld } from './InstanceConnectionCredentialsWithheld';
+import {
+    InstanceConnectionCredentialsWithheldFromJSON,
+    InstanceConnectionCredentialsWithheldFromJSONTyped,
+    InstanceConnectionCredentialsWithheldToJSON,
+    InstanceConnectionCredentialsWithheldToJSONTyped,
+} from './InstanceConnectionCredentialsWithheld';
+
 /**
  * 
  * @export
@@ -61,6 +69,12 @@ export interface InstanceConnection {
      * @memberof InstanceConnection
      */
     terminalUrl?: string;
+    /**
+     * 
+     * @type {InstanceConnectionCredentialsWithheld}
+     * @memberof InstanceConnection
+     */
+    credentialsWithheld?: InstanceConnectionCredentialsWithheld;
 }
 
 /**
@@ -87,6 +101,7 @@ export function InstanceConnectionFromJSONTyped(json: any, ignoreDiscriminator: 
         'appUser': json['app_user'] == null ? undefined : json['app_user'],
         'appPassword': json['app_password'] == null ? undefined : json['app_password'],
         'terminalUrl': json['terminal_url'] == null ? undefined : json['terminal_url'],
+        'credentialsWithheld': json['credentials_withheld'] == null ? undefined : InstanceConnectionCredentialsWithheldFromJSON(json['credentials_withheld']),
     };
 }
 
@@ -108,6 +123,7 @@ export function InstanceConnectionToJSONTyped(value?: InstanceConnection | null,
         'app_user': value['appUser'],
         'app_password': value['appPassword'],
         'terminal_url': value['terminalUrl'],
+        'credentials_withheld': InstanceConnectionCredentialsWithheldToJSON(value['credentialsWithheld']),
     };
 }
 
