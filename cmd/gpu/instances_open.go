@@ -6,6 +6,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/gpuai-dev/gpuai-oss/internal/cliauth"
+	"github.com/gpuai-dev/gpuai-oss/internal/cliprint"
 )
 
 // execOpenBrowser is the injectable "open a URL in the default browser"
@@ -50,7 +51,9 @@ func newInstancesOpenCmd() *cobra.Command {
 				return fmt.Errorf("instance %s has no connection info yet (status: %s) — wait for it to reach running", inst.ID, inst.Status)
 			}
 
-			out := cmd.OutOrStdout()
+			// The URLs and login below come from the API response; control
+			// characters in them are dropped before they reach the terminal.
+			out := cliprint.PlainText(cmd.OutOrStdout())
 			var openURL string
 			if terminal {
 				if inst.Connection.TerminalURL == "" {

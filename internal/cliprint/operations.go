@@ -27,7 +27,7 @@ func Operation(format string, w io.Writer, op apiclient.Operation) error {
 		enc.SetIndent("", "  ")
 		return enc.Encode(op)
 	case FormatTable:
-		tw := tabwriter.NewWriter(w, 0, 0, 2, ' ', 0)
+		tw := tabwriter.NewWriter(plainText(w), 0, 0, 2, ' ', 0)
 		fmt.Fprintf(tw, "Operation ID:\t%s\n", op.OperationID)
 		fmt.Fprintf(tw, "Kind:\t%s\n", op.Kind)
 		fmt.Fprintf(tw, "State:\t%s\n", op.State)

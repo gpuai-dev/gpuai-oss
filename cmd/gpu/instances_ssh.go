@@ -96,11 +96,13 @@ func newInstancesSSHCmd() *cobra.Command {
 }
 
 // buildPrintLine constructs the ssh command line for the --print mode.
-// extraArgs are shell-quoted so the line is copy-paste safe.
+// The host (it comes from the API response) and extraArgs are shell-quoted so
+// the line is copy-paste safe: pasted into a shell it can only ever be the
+// one ssh command. An ordinary hostname needs no quoting and prints as before.
 func buildPrintLine(host string, port int, extraArgs []string) string {
 	parts := []string{"ssh", "-p", fmt.Sprintf("%d", port)}
 	parts = append(parts, sshOptionFlags...)
-	parts = append(parts, fmt.Sprintf("root@%s", host))
+	parts = append(parts, "root@"+shellQuote(host))
 	for _, a := range extraArgs {
 		parts = append(parts, shellQuote(a))
 	}

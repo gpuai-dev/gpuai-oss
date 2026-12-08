@@ -17,7 +17,7 @@ func RegistryCredentialDetail(format string, w io.Writer, c apiclient.RegistryCr
 		enc.SetIndent("", "  ")
 		return enc.Encode(c)
 	default:
-		tw := tabwriter.NewWriter(w, 0, 0, 2, ' ', 0)
+		tw := tabwriter.NewWriter(plainText(w), 0, 0, 2, ' ', 0)
 		fmt.Fprintf(tw, "ID:\t%s\n", c.ID)
 		fmt.Fprintf(tw, "Name:\t%s\n", c.Name)
 		fmt.Fprintf(tw, "Registry:\t%s\n", c.Registry)
@@ -39,7 +39,7 @@ func RegistryCredentialList(format string, w io.Writer, creds []apiclient.Regist
 			fmt.Fprintln(w, "No registry credentials. Add one with `gpu registry-credentials add`.")
 			return nil
 		}
-		tw := tabwriter.NewWriter(w, 0, 0, 2, ' ', 0)
+		tw := tabwriter.NewWriter(plainText(w), 0, 0, 2, ' ', 0)
 		fmt.Fprintln(tw, "ID\tNAME\tREGISTRY\tUSERNAME\tCREATED")
 		for _, c := range creds {
 			fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t%s\n", c.ID, c.Name, c.Registry, c.Username, c.CreatedAt.Format("2006-01-02"))

@@ -5,6 +5,8 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"os/exec"
 	"reflect"
 	"strings"
 	"sync/atomic"
@@ -232,5 +234,50 @@ func TestInstancesSSH_TerminatedInstanceFailsFast(t *testing.T) {
 	}
 	if !strings.Contains(err.Error(), "terminated") || !strings.Contains(err.Error(), "cannot SSH") {
 		t.Errorf("expected terminated error, got: %v", err)
+	}
+}
+
+// TestBuildPrintLine_HostIsQuoted: an ordinary hostname or address prints
+// unquoted; a host value holding shell syntax is quoted, so the printed line
+// run through a shell is still one ssh command.
+func TestBuildPrintLine_HostIsQuoted(t *testing.T) {
+	prefix := "ssh -p 10042 " + strings.Join(sshOptionFlags, " ") + " "
+	for _, tc := range []struct{ host, want string }{
+		{"frp.example.com", "root@frp.example.com"},
+		{"203.0.113.10", "root@203.0.113.10"},
+		{"2001:db8::1", "root@2001:db8::1"},
+		{"h; touch MARKER", "root@'h; touch MARKER'"},
+		{"h$(touch MARKER)", "root@'h$(touch MARKER)'"},
+		{"h`touch MARKER`", "root@'h`touch MARKER`'"},
+		{"h' ; touch MARKER ; '", `root@'h'\'' ; touch MARKER ; '\'''`},
+		{"h\ntouch MARKER", "root@'h\ntouch MARKER'"},
+	} {
+		if got := buildPrintLine(tc.host, 10042, nil); got != prefix+tc.want {
+			t.Errorf("buildPrintLine(%q) = %q, want %q", tc.host, got, prefix+tc.want)
+		}
+	}
+
+	bash, err := exec.LookPath("bash")
+	if err != nil {
+		t.Skip("bash not available")
+	}
+	// Run each printed line with ssh replaced by a function that prints its
+	// last argument: the hostile host must arrive as that one argument, and
+	// no marker file may appear.
+	for _, host := range []string{"h; touch MARKER", "h$(touch MARKER)", "h`touch MARKER`", "h' ; touch MARKER ; '", "h | touch MARKER", "h && touch MARKER"} {
+		dir := t.TempDir()
+		script := "ssh() { for a; do last=$a; done; printf '%s' \"$last\"; }\n" + buildPrintLine(host, 10042, nil)
+		cmd := exec.Command(bash, "-c", script)
+		cmd.Dir = dir
+		out, err := cmd.Output()
+		if err != nil {
+			t.Fatalf("host %q: bash: %v", host, err)
+		}
+		if string(out) != "root@"+host {
+			t.Errorf("host %q reached ssh as %q", host, out)
+		}
+		if entries, _ := os.ReadDir(dir); len(entries) != 0 {
+			t.Errorf("host %q ran a command: %v", host, entries)
+		}
 	}
 }

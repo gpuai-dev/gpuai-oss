@@ -22,6 +22,7 @@ import (
 
 	"github.com/gpuai-dev/gpuai-oss/internal/apiclient"
 	"github.com/gpuai-dev/gpuai-oss/internal/cliauth"
+	"github.com/gpuai-dev/gpuai-oss/internal/cliprint"
 )
 
 // Injected via -ldflags at build time.
@@ -180,7 +181,9 @@ func main() {
 	defer cancel()
 	err := newRootCmd().ExecuteContext(ctx)
 	if err != nil {
-		fmt.Fprintln(os.Stderr, "error:", err)
+		// Error text can quote what the server sent; keep control characters
+		// in it away from the terminal.
+		fmt.Fprintln(cliprint.PlainText(os.Stderr), "error:", err)
 		os.Exit(1)
 	}
 }

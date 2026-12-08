@@ -42,7 +42,7 @@ func printFrameworks(w io.Writer, env apiclient.Environments) {
 
 	frameworks := append([]string(nil), env.Frameworks...)
 	sort.Strings(frameworks)
-	tw := tabwriter.NewWriter(w, 0, 0, 2, ' ', 0)
+	tw := tabwriter.NewWriter(plainText(w), 0, 0, 2, ' ', 0)
 	for _, fw := range frameworks {
 		versions := env.Versions[fw]
 		if len(versions) == 0 {
@@ -79,7 +79,7 @@ func printVMImages(w io.Writer, env apiclient.Environments) {
 		ids = append(ids, id)
 	}
 	sort.Strings(ids)
-	tw := tabwriter.NewWriter(w, 0, 0, 2, ' ', 0)
+	tw := tabwriter.NewWriter(plainText(w), 0, 0, 2, ' ', 0)
 	fmt.Fprintln(tw, "  OS ID\tLABEL\tDRIVER")
 	for _, id := range ids {
 		img := env.VMImages[id]

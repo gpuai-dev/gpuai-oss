@@ -19,7 +19,7 @@ func SSHKeys(format string, w io.Writer, items []apiclient.SSHKey) error {
 		enc.SetIndent("", "  ")
 		return enc.Encode(items)
 	case FormatTable:
-		tw := tabwriter.NewWriter(w, 0, 0, 2, ' ', 0)
+		tw := tabwriter.NewWriter(plainText(w), 0, 0, 2, ' ', 0)
 		fmt.Fprintln(tw, "ID\tNAME\tFINGERPRINT\tON-LAUNCH\tCREATED")
 		for _, k := range items {
 			fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t%s\n",
@@ -48,7 +48,7 @@ func SSHKey(format string, w io.Writer, k apiclient.SSHKey) error {
 		enc.SetIndent("", "  ")
 		return enc.Encode(k)
 	case FormatTable:
-		tw := tabwriter.NewWriter(w, 0, 0, 2, ' ', 0)
+		tw := tabwriter.NewWriter(plainText(w), 0, 0, 2, ' ', 0)
 		fmt.Fprintf(tw, "ID:\t%s\n", k.ID)
 		fmt.Fprintf(tw, "Name:\t%s\n", k.Name)
 		fmt.Fprintf(tw, "Fingerprint:\t%s\n", k.Fingerprint)

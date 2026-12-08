@@ -21,7 +21,7 @@ func Instances(format string, w io.Writer, items []apiclient.Instance) error {
 		enc.SetIndent("", "  ")
 		return enc.Encode(items)
 	case FormatTable:
-		tw := tabwriter.NewWriter(w, 0, 0, 2, ' ', 0)
+		tw := tabwriter.NewWriter(plainText(w), 0, 0, 2, ' ', 0)
 		// AUTO-TERM appears only when at least one listed instance actually has
 		// a runtime limit. A permanent column would be a dash on
 		// essentially every row for every customer, and the point of the
@@ -113,7 +113,7 @@ func InstanceDetail(format string, w io.Writer, it apiclient.Instance) error {
 		enc.SetIndent("", "  ")
 		return enc.Encode(it)
 	case FormatTable:
-		tw := tabwriter.NewWriter(w, 0, 0, 2, ' ', 0)
+		tw := tabwriter.NewWriter(plainText(w), 0, 0, 2, ' ', 0)
 		fmt.Fprintf(tw, "ID:\t%s\n", it.ID)
 		fmt.Fprintf(tw, "Name:\t%s\n", derefOr(it.Name, "-"))
 		fmt.Fprintf(tw, "Status:\t%s\n", it.Status)

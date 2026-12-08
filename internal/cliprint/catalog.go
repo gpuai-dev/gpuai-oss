@@ -34,7 +34,7 @@ func GPUTypes(format string, w io.Writer, items []apiclient.GPUType) error {
 		enc.SetIndent("", "  ")
 		return enc.Encode(items)
 	case FormatTable:
-		tw := tabwriter.NewWriter(w, 0, 0, 2, ' ', 0)
+		tw := tabwriter.NewWriter(plainText(w), 0, 0, 2, ' ', 0)
 		fmt.Fprintln(tw, "GPU TYPE\tVRAM (GB)\tVCPU\tRAM (GB)\tSTORAGE (GB)")
 		for _, t := range items {
 			fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t%s\n",
@@ -70,7 +70,7 @@ func Pricing(format string, w io.Writer, items []apiclient.PricingRow) error {
 		enc.SetIndent("", "  ")
 		return enc.Encode(items)
 	case FormatTable:
-		tw := tabwriter.NewWriter(w, 0, 0, 2, ' ', 0)
+		tw := tabwriter.NewWriter(plainText(w), 0, 0, 2, ' ', 0)
 		fmt.Fprintln(tw, "GPU TYPE\tCOUNT\tVCPU\tRAM (GB)\tDISK (GB)\tREGION\tTIER\tCOST/HR\tAVAILABLE\tBOOT\tSOURCE\tENV\tTYPE\tBILLED")
 		for _, p := range items {
 			boot := "instant"
