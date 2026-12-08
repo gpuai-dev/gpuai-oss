@@ -257,6 +257,8 @@ make e2e      # the quickstart, end to end
 See [CONTRIBUTING.md](CONTRIBUTING.md). Report security issues as described in
 [SECURITY.md](SECURITY.md).
 
+Significant contributions may earn GPU.ai credits. See [Bounties](CONTRIBUTING.md#bounties).
+
 ## License
 
 Apache License 2.0. See [LICENSE](LICENSE).

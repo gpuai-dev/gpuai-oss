@@ -145,6 +145,33 @@ no Go code is needed.
 - By contributing you agree that your contribution is licensed under the
   Apache License 2.0, the license of this repository.
 
+## Bounties
+
+GPU.ai may, at its sole discretion, award up to $100 in GPU.ai credits for a
+contribution it judges to be a significant improvement to the project.
+Examples of what may be considered:
+
+- a pull request we accept and publish,
+- a bug report we can reproduce and confirm, or
+- a benchmark contribution we accept.
+
+How it works:
+
+- This is a discretionary thank you. It is not a contest, an offer, or a
+  contract, and nobody is entitled to an award for any contribution.
+- Whether to make an award, and for how much, is decided solely by GPU.ai.
+  That decision is final.
+- Awards are GPU.ai credits only, added to a GPU.ai account. Credits have no
+  cash value and can't be exchanged for cash, refunded, or transferred.
+- Small changes such as typo fixes and formatting, and automated or AI
+  generated reports, generally will not be considered.
+- We can't make awards where sanctions or other laws prohibit it.
+- We can change or end this at any time without notice.
+
+Send pull requests, bug reports, and benchmarks through this repo as usual.
+To report a security issue, use "Report a vulnerability" on this repo or
+email support@gpu.ai. Please do not open a public issue for it.
+
 ## Conduct
 
 This project follows the [Code of Conduct](CODE_OF_CONDUCT.md).
