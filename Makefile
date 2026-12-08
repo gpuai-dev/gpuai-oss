@@ -31,7 +31,7 @@ test-sdk:
 	cd sdk/typescript && npm ci --no-audit --no-fund && npm test
 
 test-mcp:
-	cd mcp && npm ci --no-audit --no-fund && npm test && npm run typecheck && npm run build
+	cd mcp && npm --prefix ../sdk/typescript ci --no-audit --no-fund && npm ci --no-audit --no-fund && npm test && npm run typecheck && npm run build
 
 lint:
 	@out=$$(gofmt -l cmd internal examples openapi); if [ -n "$$out" ]; then echo "gofmt needed:"; echo "$$out"; exit 1; fi

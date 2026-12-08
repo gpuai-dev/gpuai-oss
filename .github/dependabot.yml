@@ -1,0 +1,70 @@
+# Dependabot keeps dependencies current. Each ecosystem gets one grouped pull
+# request a week for minor and patch releases. Major releases come one at a
+# time, and security updates are opened separately as soon as they exist.
+#
+# Go: github.com/fatedier/frp and tunnel.FRPVersion (internal/tunnel/types.go)
+# must be the same version. internal/tunnel/frpversion_test.go fails an frp
+# update until the constant is changed to match. Change tunnel.FRPCSHA256 in
+# the same file to the checksum of the new release at the same time.
+version: 2
+updates:
+  - package-ecosystem: gomod
+    directory: /
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 5
+    groups:
+      go-minor-and-patch:
+        update-types: [minor, patch]
+
+  - package-ecosystem: npm
+    directories:
+      - /mcp
+      - /sdk/typescript
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 5
+    groups:
+      npm-minor-and-patch:
+        update-types: [minor, patch]
+
+  # sdk/python declares version ranges, not pins, so this only acts when a
+  # range no longer admits a fixed release.
+  - package-ecosystem: pip
+    directory: /sdk/python
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 3
+    groups:
+      python-minor-and-patch:
+        update-types: [minor, patch]
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 3
+    groups:
+      actions:
+        patterns: ["*"]
+
+  - package-ecosystem: docker
+    directories:
+      - /deploy
+      - /examples/mock-supplier
+      - /examples/mock-supplier/instance
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 3
+    groups:
+      docker-images:
+        patterns: ["*"]
+
+  - package-ecosystem: docker-compose
+    directory: /deploy
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 3
+    groups:
+      compose-images:
+        patterns: ["*"]

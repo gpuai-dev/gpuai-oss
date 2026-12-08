@@ -7,6 +7,7 @@ confirmed writes (SSH key create and delete, instance rename) and two guarded
 tools that quote before they act (instance create and terminate).
 
 ```sh
+npm --prefix ../sdk/typescript ci   # the linked SDK is built during the next step
 npm ci
 npm run build
 GPUAI_API_KEY=<key> GPUAI_API_BASE=http://localhost:8080/v1 node dist/index.js

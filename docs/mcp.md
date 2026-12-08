@@ -15,6 +15,7 @@ Requires Node 22 or newer.
 
 ```sh
 cd mcp
+npm --prefix ../sdk/typescript ci   # the linked SDK is built during the next step
 npm ci
 npm run build      # builds sdk/typescript first, then mcp/dist/
 ```
