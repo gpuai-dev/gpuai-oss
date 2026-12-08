@@ -2,10 +2,10 @@ package main
 
 import (
 	"fmt"
-	"os/exec"
-	"runtime"
 
 	"github.com/spf13/cobra"
+
+	"github.com/gpuai-dev/gpuai-oss/internal/cliauth"
 )
 
 // execOpenBrowser is the injectable "open a URL in the default browser"
@@ -16,15 +16,12 @@ var execOpenBrowser func(url string) error = openBrowserImpl
 // openBrowserImpl launches the platform's URL opener. Errors are surfaced to
 // the caller, which has already printed the URL — so a headless box degrades
 // to copy/paste instead of failing the command.
+//
+// The URLs opened here come from API responses (an instance's app or console
+// URL), so only a plain http(s) address reaches the opener: cliauth.OpenBrowser
+// refuses anything else.
 func openBrowserImpl(url string) error {
-	switch runtime.GOOS {
-	case "darwin":
-		return exec.Command("open", url).Start()
-	case "windows":
-		return exec.Command("rundll32", "url.dll,FileProtocolHandler", url).Start()
-	default:
-		return exec.Command("xdg-open", url).Start()
-	}
+	return cliauth.OpenBrowser(url)
 }
 
 func newInstancesOpenCmd() *cobra.Command {

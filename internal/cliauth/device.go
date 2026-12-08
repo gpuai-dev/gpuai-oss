@@ -8,7 +8,6 @@ import (
 	"fmt"
 	"io"
 	"net/http"
-	"net/url"
 	"os/exec"
 	"runtime"
 	"sort"
@@ -208,7 +207,7 @@ func RunDeviceFlow(ctx context.Context, opts DeviceFlowOpts) (*DeviceFlowResult,
 	if visitURL == "" {
 		visitURL = start.VerificationURI
 	}
-	if !safeBrowserURL(visitURL) {
+	if SafeBrowserURL(visitURL) != nil {
 		return nil, errors.New("start login: the server returned an unusable verification URL")
 	}
 	fmt.Fprintf(out, "\nTo connect your GPU.ai account, open:\n\n  %s\n\nand confirm this code: %s\n\n", visitURL, start.UserCode)
@@ -293,17 +292,12 @@ func RunDeviceFlow(ctx context.Context, opts DeviceFlowOpts) (*DeviceFlowResult,
 	return nil, ErrDeviceExpired
 }
 
-// safeBrowserURL accepts only absolute http(s) URLs, so a server response
-// can never make the CLI hand a file path or another scheme to the OS opener.
-func safeBrowserURL(raw string) bool {
-	u, err := url.Parse(raw)
-	return err == nil && (u.Scheme == "https" || u.Scheme == "http") && u.Host != ""
-}
-
-// OpenBrowser opens url with the platform's default handler.
+// OpenBrowser opens url with the platform's default handler. The URL comes
+// from a server response, so only a plain http(s) address reaches the opener
+// (see SafeBrowserURL).
 func OpenBrowser(url string) error {
-	if !safeBrowserURL(url) {
-		return errors.New("not an http(s) URL")
+	if err := SafeBrowserURL(url); err != nil {
+		return fmt.Errorf("not opening it automatically: %w", err)
 	}
 	switch runtime.GOOS {
 	case "darwin":

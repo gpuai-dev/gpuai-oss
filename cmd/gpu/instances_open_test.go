@@ -280,3 +280,36 @@ func TestInstancesGet_ReadOnlyKey(t *testing.T) {
 		})
 	}
 }
+
+// TestOpenBrowserImpl_RefusesNonWebURLs: a value from an API response that is
+// not a plain http(s) address never reaches the operating system's opener.
+// (Each case returns before anything is executed, so this starts no process.)
+func TestOpenBrowserImpl_RefusesNonWebURLs(t *testing.T) {
+	for _, bad := range []string{"-a Calculator", "--help", "file:///etc/passwd", "/bin/sh", "javascript:alert(1)", "example.com", ""} {
+		if err := openBrowserImpl(bad); err == nil {
+			t.Errorf("openBrowserImpl(%q) did not refuse", bad)
+		}
+	}
+}
+
+// TestInstancesOpen_UnsafeURLIsPrintedNotOpened: when the API returns
+// something that is not a web address, the command still prints it and the
+// login, and reports that it was not opened.
+func TestInstancesOpen_UnsafeURLIsPrintedNotOpened(t *testing.T) {
+	openTestServer(t, map[string]any{
+		"hostname": "frp.example.com", "port": 10042,
+		"ssh_command":  "ssh -p 10042 root@frp.example.com",
+		"app_url":      "file:///Applications/Calculator.app",
+		"app_user":     "gpuai",
+		"app_password": "s3cret",
+	}, nil)
+	out, err := runOpen(t, "gpu-abc")
+	if err != nil {
+		t.Fatalf("execute: %v", err)
+	}
+	for _, w := range []string{"file:///Applications/Calculator.app", "gpuai / s3cret", "couldn't launch a browser", "not http or https"} {
+		if !strings.Contains(out, w) {
+			t.Errorf("output missing %q in: %s", w, out)
+		}
+	}
+}
