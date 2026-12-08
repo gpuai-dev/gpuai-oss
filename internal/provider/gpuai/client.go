@@ -178,7 +178,7 @@ func (c *Client) do(ctx context.Context, method, path string, body, result any, 
 	}
 	defer resp.Body.Close()
 
-	respBody, err := io.ReadAll(io.LimitReader(resp.Body, 8<<20))
+	respBody, err := provider.ReadResponseBody(resp.Body, provider.MaxResponseBytes)
 	if err != nil {
 		return resp, fmt.Errorf("read response: %w", err)
 	}

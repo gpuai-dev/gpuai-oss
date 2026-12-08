@@ -13,6 +13,7 @@ import (
 	"strconv"
 	"time"
 
+	"github.com/gpuai-dev/gpuai-oss/internal/provider"
 	"github.com/gpuai-dev/gpuai-oss/internal/supplier"
 )
 
@@ -91,13 +92,15 @@ func (c *Client) do(ctx context.Context, method, url string, body any, result an
 	}
 	defer resp.Body.Close()
 
-	respBody, err := io.ReadAll(resp.Body)
+	respBody, err := provider.ReadResponseBody(resp.Body, provider.MaxResponseBytes)
 	if err != nil {
 		return resp, fmt.Errorf("read response: %w", err)
 	}
 
 	if resp.StatusCode >= 400 {
-		return resp, fmt.Errorf("HTTP %d: %s", resp.StatusCode, string(respBody))
+		// The start of the body is enough to carry the supplier's error code
+		// and message; the rest stays out of logs and operation detail.
+		return resp, fmt.Errorf("HTTP %d: %s", resp.StatusCode, truncateBody(respBody, maxErrorBodyBytes))
 	}
 
 	if result != nil && len(respBody) > 0 {
@@ -248,4 +251,15 @@ func (c *Client) Terminate(ctx context.Context, s supplier.Supplier, token strin
 		return err
 	}
 	return nil
+}
+
+// maxErrorBodyBytes is how much of an error response is kept in the error.
+const maxErrorBodyBytes = 8 << 10
+
+// truncateBody returns at most limit bytes of body as a string.
+func truncateBody(body []byte, limit int) string {
+	if len(body) <= limit {
+		return string(body)
+	}
+	return string(body[:limit]) + " (truncated)"
 }

@@ -94,7 +94,7 @@ func do[T any](ctx context.Context, c *Client, method, path string, body any, ex
 	opID := resp.Header.Get("Operation-Id")
 	if resp.StatusCode >= 400 {
 		var p ProblemError
-		_ = json.NewDecoder(resp.Body).Decode(&p)
+		_ = json.NewDecoder(io.LimitReader(resp.Body, maxErrorResponseBytes)).Decode(&p)
 		p.Status = resp.StatusCode
 		if p.RequestID == "" {
 			p.RequestID = resp.Header.Get("X-Request-Id")
@@ -104,9 +104,25 @@ func do[T any](ctx context.Context, c *Client, method, path string, body any, ex
 	if resp.StatusCode == http.StatusNoContent {
 		return zero, opID, nil
 	}
+	// The body is read up to a limit and then decoded, so a server that is
+	// not what it should be cannot make the CLI hold an arbitrary amount of
+	// data. A body over the limit is an error, not a truncated document.
+	raw, err := io.ReadAll(io.LimitReader(resp.Body, maxResponseBytes+1))
+	if err != nil {
+		return zero, opID, &NetworkError{Err: err}
+	}
+	if len(raw) > maxResponseBytes {
+		return zero, opID, fmt.Errorf("the server's response is over the %d MiB limit", maxResponseBytes>>20)
+	}
 	var out T
-	if err := json.NewDecoder(resp.Body).Decode(&out); err != nil {
+	if err := json.Unmarshal(raw, &out); err != nil {
 		return zero, opID, err
 	}
 	return out, opID, nil
 }
+
+// Response size limits. The largest legitimate response is a catalog page.
+const (
+	maxResponseBytes      = 16 << 20
+	maxErrorResponseBytes = 1 << 20
+)

@@ -3,6 +3,7 @@ package apiclient
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -224,5 +225,48 @@ func TestClient_UserAgentHeader(t *testing.T) {
 	}
 	if !strings.HasPrefix(got, "gpu/") {
 		t.Errorf("default User-Agent: got %q, want a gpu/ prefix", got)
+	}
+}
+
+// A response over the size limit is an error: the CLI does not hold an
+// arbitrary amount of data for a server that is not what it should be.
+func TestClient_ResponseBodyIsCapped(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		chunk := []byte(strings.Repeat("a", 64<<10))
+		_, _ = w.Write([]byte(`{"data":[],"next_cursor":"`))
+		for sent := 0; sent <= maxResponseBytes+(1<<20); sent += len(chunk) {
+			if _, err := w.Write(chunk); err != nil {
+				return
+			}
+		}
+		_, _ = w.Write([]byte(`"}`))
+	}))
+	defer srv.Close()
+	c := New(srv.URL, "test_key", nil)
+	_, err := c.ListInstances(context.Background(), ListInstancesOpts{})
+	if err == nil || !strings.Contains(err.Error(), "limit") {
+		t.Fatalf("err = %v, want a response-size error", err)
+	}
+}
+
+// An error response with a huge body still yields its status, without
+// reading the whole body.
+func TestClient_ErrorBodyIsCapped(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusBadGateway)
+		chunk := []byte(strings.Repeat("a", 64<<10))
+		for sent := 0; sent <= 4*maxErrorResponseBytes; sent += len(chunk) {
+			if _, err := w.Write(chunk); err != nil {
+				return
+			}
+		}
+	}))
+	defer srv.Close()
+	c := New(srv.URL, "test_key", nil)
+	_, err := c.ListInstances(context.Background(), ListInstancesOpts{})
+	var p *ProblemError
+	if !errors.As(err, &p) || p.Status != http.StatusBadGateway {
+		t.Fatalf("err = %v, want a ProblemError with status 502", err)
 	}
 }
