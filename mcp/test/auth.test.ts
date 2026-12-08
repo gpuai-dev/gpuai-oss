@@ -105,6 +105,39 @@ describe("resolveBaseUrl — local server by default, override honoured verbatim
     expect(resolveBaseUrl({ [API_BASE_ENV]: override })).toBe(override);
   });
 
+  it("accepts plain http only for this machine", () => {
+    for (const local of [
+      "http://localhost:8080/v1",
+      "http://127.0.0.1:8080/v1",
+      "http://127.8.9.10/v1",
+      "http://[::1]:8080/v1",
+    ]) {
+      expect(resolveBaseUrl({ [API_BASE_ENV]: local })).toBe(local);
+    }
+    for (const remote of [
+      "http://gpu.example.com/v1",
+      "http://192.168.1.20:8080/v1",
+      "http://localhost.example.com/v1",
+      "http://127.0.0.1.example.com/v1",
+      "http://10.0.0.1/v1",
+    ]) {
+      expect(() => resolveBaseUrl({ [API_BASE_ENV]: remote })).toThrow(/unencrypted/);
+    }
+  });
+
+  it("allows plain http to another machine only when explicitly enabled", () => {
+    const remote = "http://192.168.1.20:8080/v1";
+    expect(resolveBaseUrl({ [API_BASE_ENV]: remote, GPUAI_ALLOW_INSECURE_HTTP: "1" })).toBe(remote);
+    expect(resolveBaseUrl({ [API_BASE_ENV]: remote, GPUAI_ALLOW_INSECURE_HTTP: "true" })).toBe(
+      remote,
+    );
+    for (const off of ["", "0", "false", "no"]) {
+      expect(() =>
+        resolveBaseUrl({ [API_BASE_ENV]: remote, GPUAI_ALLOW_INSECURE_HTTP: off }),
+      ).toThrow(/unencrypted/);
+    }
+  });
+
   it("wires the resolved key and base into the SDK Configuration", async () => {
     const config = buildConfiguration({
       [API_KEY_ENV]: LEAK_SENTINEL,

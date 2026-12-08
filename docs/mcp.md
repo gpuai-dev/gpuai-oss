@@ -27,7 +27,8 @@ clients run it from the checkout.
 | Variable | Required | Meaning |
 | --- | --- | --- |
 | `GPUAI_API_KEY` | yes | API key, created on the server with `gpuctl apikey create --name <name>`. The server refuses to start without it. |
-| `GPUAI_API_BASE` | no | Base URL of the gpuctl API, including `/v1`. Defaults to `http://localhost:8080/v1`. Must be an absolute http or https URL. |
+| `GPUAI_API_BASE` | no | Base URL of the gpuctl API, including `/v1`. Defaults to `http://localhost:8080/v1`. Must be an absolute http or https URL. Plain http is accepted only for this machine (`localhost` or a loopback address), so the key never crosses a network unencrypted. |
+| `GPUAI_ALLOW_INSECURE_HTTP` | no | Set to `1` to allow a plain http `GPUAI_API_BASE` on another machine, on a network you trust. |
 
 These are the same variables the `gpu` CLI reads. Pass them only through the
 client's `env` block, never as command-line arguments, which show up in `ps`

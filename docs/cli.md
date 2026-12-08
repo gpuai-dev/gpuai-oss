@@ -120,7 +120,17 @@ SDKs and the MCP server. Setting one never sets the other.
 | Setting | Order, first match wins |
 | --- | --- |
 | API key | `GPUAI_API_KEY`, then `api_key` in credentials.json |
-| API base | `--api-base`, then `GPUAI_API_BASE`, then `api_base` in credentials.json, then `http://localhost:8080/v1` |
+| API base | `--api-base`, then `GPUAI_API_BASE`, then `api_base` in credentials.json, then `http://localhost:8080/v1` (only with a key stored by `gpu login`) |
+
+The CLI only sends the key where it is safe and meant to go:
+
+- Over plain `http` it talks only to this machine (`localhost` or a loopback
+  address). For an `http` server on another machine it stops with an error,
+  because the key would cross the network unencrypted. Use `https`, or set
+  `GPUAI_ALLOW_INSECURE_HTTP=1` on a network you trust.
+- A key from `GPUAI_API_KEY` is not sent to the built-in default address. Other
+  GPU.ai tools read the same variable, so say which server the key is for: set
+  `GPUAI_API_BASE`, pass `--api-base`, or run `gpu login`.
 
 The API base includes the `/v1` prefix. Commands that change state (create,
 update, delete, key and credential changes) print the target host to stderr

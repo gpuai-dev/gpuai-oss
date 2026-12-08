@@ -2,8 +2,10 @@ package main
 
 import (
 	"bytes"
+	"errors"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"strings"
 	"testing"
 
@@ -145,4 +147,49 @@ func TestLogin_StoresKeyAndBase(t *testing.T) {
 	if gotAuth != "Bearer gpuai_test_stored" || gotPath != "/v1/ssh-keys" {
 		t.Errorf("request used auth=%q path=%q", gotAuth, gotPath)
 	}
+}
+
+// The CLI does not send a key to a server nobody named, or over plain http to
+// another machine. Both are refused before any request is made.
+func TestRoot_RefusesUnsafeKeyDestinations(t *testing.T) {
+	run := func(args ...string) error {
+		root := newRootCmd()
+		root.SetArgs(args)
+		root.SetOut(&bytes.Buffer{})
+		root.SetErr(&bytes.Buffer{})
+		return root.Execute()
+	}
+
+	t.Run("environment key with no base chosen", func(t *testing.T) {
+		t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+		t.Setenv("GPUAI_API_KEY", "gpuai_live_another_service")
+		t.Setenv("GPUAI_API_BASE", "")
+		err := run("instances", "list")
+		if !errors.Is(err, cliauth.ErrKeyWithoutBase) {
+			t.Fatalf("err = %v, want ErrKeyWithoutBase", err)
+		}
+		if strings.Contains(err.Error(), "another_service") {
+			t.Errorf("the error repeats the key: %v", err)
+		}
+	})
+	t.Run("plain http to another machine", func(t *testing.T) {
+		t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+		t.Setenv("GPUAI_API_KEY", "gpuai_live_another_service")
+		t.Setenv("GPUAI_ALLOW_INSECURE_HTTP", "")
+		err := run("instances", "list", "--api-base", "http://gpu.example.com/v1")
+		if err == nil || !strings.Contains(err.Error(), "unencrypted") {
+			t.Fatalf("err = %v, want a refusal to send the key over plain http", err)
+		}
+	})
+	t.Run("login refuses to store a plain http base on another machine", func(t *testing.T) {
+		t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+		t.Setenv("GPUAI_ALLOW_INSECURE_HTTP", "")
+		err := run("login", "--api-key", "gpuai_live_another_service", "--api-base", "http://gpu.example.com/v1")
+		if err == nil || !strings.Contains(err.Error(), "unencrypted") {
+			t.Fatalf("err = %v, want a refusal", err)
+		}
+		if _, statErr := os.Stat(cliauth.CredentialsPath()); !os.IsNotExist(statErr) {
+			t.Errorf("credentials were written despite the refusal: %v", statErr)
+		}
+	})
 }

@@ -149,7 +149,43 @@ export function resolveBaseUrl(env: Env = process.env): string {
     );
   }
 
+  // The key is a bearer token. Over plain http it may only go to this machine;
+  // to any other host it would cross the network unencrypted.
+  if (parsed.protocol === "http:" && !isLoopbackHost(parsed.hostname) && !allowInsecureHttp(env)) {
+    throw new StartupConfigError(
+      `${API_BASE_ENV} is plain http to another machine, which would send the API key over ` +
+        "the network unencrypted.",
+      [
+        `Use an https URL for ${API_BASE_ENV}, for example https://gpu.example.com/v1.`,
+        ``,
+        `On a network you trust, set ${ALLOW_INSECURE_HTTP_ENV}=1 to allow plain http.`,
+      ].join("\n"),
+    );
+  }
+
   return raw;
+}
+
+/** Env var that allows plain http to a host that is not this machine. */
+export const ALLOW_INSECURE_HTTP_ENV = "GPUAI_ALLOW_INSECURE_HTTP";
+
+/** True for localhost and loopback addresses (127.0.0.0/8 and ::1). */
+function isLoopbackHost(hostname: string): boolean {
+  const host = hostname.toLowerCase().replace(/^\[|\]$/g, "");
+  if (host === "localhost" || host === "::1") {
+    return true;
+  }
+  const octets = host.split(".");
+  return (
+    octets.length === 4 &&
+    octets[0] === "127" &&
+    octets.every((part) => /^\d{1,3}$/.test(part) && Number(part) <= 255)
+  );
+}
+
+function allowInsecureHttp(env: Env): boolean {
+  const raw = (env[ALLOW_INSECURE_HTTP_ENV] ?? "").trim().toLowerCase();
+  return raw === "1" || raw === "true";
 }
 
 /**

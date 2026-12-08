@@ -125,8 +125,13 @@ func newRootCmd() *cobra.Command {
 			if err != nil {
 				return fmt.Errorf("not authenticated — run `gpu login` or set GPUAI_API_KEY (%w)", err)
 			}
+			baseSrc := "flag"
 			if !cmd.Flags().Changed("api-base") {
-				apiBase, _ = cliauth.ResolveAPIBase()
+				apiBase, baseSrc = cliauth.ResolveAPIBase()
+			}
+			// The key is only sent where it is safe and intended to go.
+			if err := cliauth.CheckAPIBase(apiBase, src, baseSrc); err != nil {
+				return err
 			}
 			lvl := slog.LevelInfo
 			if debug {

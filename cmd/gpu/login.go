@@ -56,6 +56,10 @@ func newLoginCmd() *cobra.Command {
 					apiBase = cliauth.DefaultAPIBase
 				}
 			}
+			// Refuse to store a base the CLI would later refuse to use.
+			if err := cliauth.CheckAPIBase(apiBase, "config", "flag"); err != nil {
+				return err
+			}
 			key := strings.TrimSpace(apiKey)
 			if key == "" {
 				var err error
