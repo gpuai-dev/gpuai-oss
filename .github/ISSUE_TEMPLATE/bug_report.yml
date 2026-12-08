@@ -1,0 +1,60 @@
+name: Bug report
+description: Something in this repository does not work as documented.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Do not report security problems here. See SECURITY.md.
+        Remove API keys, tokens, passwords and private hostnames from anything you paste.
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened
+      description: What you did, what you expected and what happened instead.
+    validations:
+      required: true
+  - type: textarea
+    id: reproduce
+    attributes:
+      label: Steps to reproduce
+      description: The exact commands or API calls, starting from a fresh quickstart if you can.
+      placeholder: |
+        1. docker compose -f deploy/docker-compose.yml --profile mock up -d --build
+        2. ...
+    validations:
+      required: true
+  - type: dropdown
+    id: component
+    attributes:
+      label: Component
+      options:
+        - gpuctl server or API
+        - Provisioning or a supplier adapter
+        - gpu CLI (built from this repository)
+        - Python SDK
+        - TypeScript SDK
+        - MCP server
+        - Mock supplier or quickstart
+        - Documentation
+        - Other
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Commit or version
+      description: Output of `git rev-parse --short HEAD`, or `gpu version`.
+    validations:
+      required: true
+  - type: input
+    id: environment
+    attributes:
+      label: Environment
+      description: Operating system, Docker version, and Go or Node version if you built from source.
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs
+      description: Relevant gpuctl logs or command output, with secrets removed.
+      render: text

@@ -2,5 +2,11 @@
 .env.*
 !.env.example
 /bin/
+# Binaries that `go build ./cmd/...` or `go build ./examples/...` leaves in
+# the repository root. Use `make build`, which writes to bin/.
+/gpu
+/gpuctl
+/mock-supplier
+*.exe
 node_modules/
 .DS_Store

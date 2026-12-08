@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Report a security vulnerability
+    url: https://github.com/gpuai-dev/gpuai-oss/security/advisories/new
+    about: Report security problems privately here or by email to support@gpu.ai. Do not open a public issue.
+  - name: GPU.ai hosted platform support
+    url: https://gpu.ai
+    about: Questions about a GPU.ai account, billing or the hosted service do not belong in this repository.
