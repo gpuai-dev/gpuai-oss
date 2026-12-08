@@ -70,6 +70,10 @@ Paths you may want to treat differently at the proxy:
 | `/livez`, `/readyz` | Liveness, and readiness including Postgres and Redis. Use them for load-balancer health checks. They need not be public. |
 | `/internal/...` | Callbacks from tunnel bootstraps. Only used with the FRP tunnel. Without it you can block these at the proxy. |
 
+gpuctl itself refuses a request body over 1 MiB with `413` and the error code
+`request_too_large`, on every route. It also closes a connection that takes
+more than 30 seconds to send a request or 60 seconds to take the response.
+
 ## Instance connectivity
 
 By default instances are reached directly at the address and SSH port the

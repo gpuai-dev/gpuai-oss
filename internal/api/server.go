@@ -85,8 +85,10 @@ func NewServer(deps ServerDeps) *Server {
 	return s
 }
 
-// Handler returns the root HTTP handler: RequestLog -> Recovery -> dispatch.
-// /v1/* goes to the public mux, everything else to the internal mux.
+// Handler returns the root HTTP handler:
+// RequestLog -> Recovery -> BodyLimit -> dispatch.
+// /v1/* goes to the public mux, everything else to the internal mux. Every
+// route is behind BodyLimitMiddleware, so no handler reads an unbounded body.
 func (s *Server) Handler() http.Handler {
 	dispatch := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if strings.HasPrefix(r.URL.Path, "/v1/") {
@@ -95,7 +97,7 @@ func (s *Server) Handler() http.Handler {
 		}
 		s.mux.ServeHTTP(w, r)
 	})
-	return RequestLogMiddleware(RecoveryMiddleware(dispatch))
+	return RequestLogMiddleware(RecoveryMiddleware(BodyLimitMiddleware(dispatch)))
 }
 
 // readyzResponse is the JSON body returned by GET /readyz.

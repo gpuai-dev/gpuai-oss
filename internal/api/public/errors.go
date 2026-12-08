@@ -54,6 +54,9 @@ var codeRegistry = map[string]int{
 	"insufficient_balance": http.StatusPaymentRequired,
 	"quota_exceeded":       http.StatusPaymentRequired,
 	"rate_limited":         http.StatusTooManyRequests,
+	// request_too_large: the request body is over the server's size limit.
+	// Sent before any handler runs; the detail names the limit.
+	"request_too_large": http.StatusRequestEntityTooLarge,
 	// creator_check_unavailable: the watch-rule re-enable path could not
 	// determine whether the rule's creator is still reachable — the seam
 	// errored, or it is not wired. It means "could not tell", never "gone",

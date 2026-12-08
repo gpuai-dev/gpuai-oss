@@ -75,6 +75,7 @@ export const ProblemCodeEnum = {
     PriceChanged: 'price_changed',
     QuotaExceeded: 'quota_exceeded',
     RateLimited: 'rate_limited',
+    RequestTooLarge: 'request_too_large',
     InternalError: 'internal_error',
     OperationFailed: 'operation_failed'
 } as const;

@@ -570,6 +570,7 @@ components:
             - price_changed
             - quota_exceeded
             - rate_limited
+            - request_too_large
             - internal_error
             - operation_failed
         request_id:

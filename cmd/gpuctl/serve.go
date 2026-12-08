@@ -212,9 +212,17 @@ func runServe(args []string) {
 	safeGo("lifecycle-sweeper", func() { runLifecycleSweeper(ctx, deps.DB, deps.Engine) })
 
 	httpServer := &http.Server{
-		Addr:              net.JoinHostPort("", cfg.Port),
-		Handler:           srv.Handler(),
+		Addr:    net.JoinHostPort("", cfg.Port),
+		Handler: srv.Handler(),
+		// Bound every phase of a connection, so a client that sends or
+		// reads slowly cannot hold one open forever. No route streams: the
+		// longest response is a catalog page, and request bodies are capped
+		// at 1 MiB (api.BodyLimitMiddleware).
 		ReadHeaderTimeout: 10 * time.Second,
+		ReadTimeout:       30 * time.Second,
+		WriteTimeout:      60 * time.Second,
+		IdleTimeout:       120 * time.Second,
+		MaxHeaderBytes:    64 << 10,
 	}
 	go func() {
 		slog.Info("gpuctl listening", "addr", httpServer.Addr, "version", versionOrDev())
