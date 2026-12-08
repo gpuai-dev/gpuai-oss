@@ -81,8 +81,10 @@ type Config struct {
 	// addresses and CIDR ranges, or "none"). nil (unset) means loopback and
 	// the private ranges.
 	TrustedProxies []netip.Prefix
-	// AuthzEnforce turns role authorization on instance writes from shadow
-	// (log would-deny decisions) to enforce (403) (AUTHZ_ENFORCE). Default false.
+	// AuthzEnforce makes role authorization on instance writes binding
+	// (AUTHZ_ENFORCE): a member may rename or terminate only instances they
+	// created, and gets 403 otherwise. Default true. false is shadow mode:
+	// the decision is logged and the request proceeds.
 	AuthzEnforce bool
 
 	// GenericSuppliers are the suppliers reached through the generic adapter
@@ -628,7 +630,7 @@ func Load() (*Config, error) {
 		BootstrapAPIKey:        strings.TrimSpace(os.Getenv("GPUCTL_BOOTSTRAP_API_KEY")),
 		OfferingsCacheKey:      os.Getenv("OFFERINGS_CACHE_KEY"),
 		RegistryCredentialsKey: os.Getenv("REGISTRY_CREDENTIALS_KEY"),
-		AuthzEnforce:           parseBoolEnv("AUTHZ_ENFORCE", false),
+		AuthzEnforce:           parseBoolEnv("AUTHZ_ENFORCE", true),
 		TrustedProxies:         trustedProxies,
 
 		GenericSuppliers:       genericSuppliers,

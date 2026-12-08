@@ -690,3 +690,37 @@ func TestParseTrustedProxies(t *testing.T) {
 		}
 	}
 }
+
+// Role checks on instance writes are enforced unless the operator turns them
+// off: an unset or unreadable AUTHZ_ENFORCE must never mean "log only".
+func TestLoad_AuthzEnforceDefaultsOn(t *testing.T) {
+	for _, tc := range []struct {
+		name  string
+		set   bool
+		value string
+		want  bool
+	}{
+		{"unset", false, "", true},
+		{"empty", true, "", true},
+		{"true", true, "true", true},
+		{"not a boolean", true, "enforce", true},
+		{"false", true, "false", false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Setenv("DATABASE_URL", "postgres://test")
+			t.Setenv("REDIS_URL", "redis://test")
+			if tc.set {
+				t.Setenv("AUTHZ_ENFORCE", tc.value)
+			} else {
+				os.Unsetenv("AUTHZ_ENFORCE")
+			}
+			cfg, err := Load()
+			if err != nil {
+				t.Fatalf("Load: %v", err)
+			}
+			if cfg.AuthzEnforce != tc.want {
+				t.Errorf("AuthzEnforce = %v, want %v", cfg.AuthzEnforce, tc.want)
+			}
+		})
+	}
+}

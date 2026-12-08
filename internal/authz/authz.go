@@ -14,11 +14,12 @@
 // decision; the `enforce` argument is carried back verbatim on
 // Decision.Enforce so call sites can branch:
 //
-//   - enforce == false (shadow, the AUTHZ_ENFORCE default): callers MUST emit
-//     the structured "authz decision" diff line (DecisionLogMsg) and then
+//   - enforce == true (the AUTHZ_ENFORCE default): callers 403 ("forbidden")
+//     when !Allowed.
+//   - enforce == false (shadow, AUTHZ_ENFORCE=false): callers MUST emit the
+//     structured "authz decision" diff line (DecisionLogMsg) and then
 //     PROCEED (do not 403). The operator greps would_deny=true enforce=false
-//     in the logs to validate zero unintended denials before flipping.
-//   - enforce == true: callers 403 ("forbidden") when !Allowed.
+//     in the logs to see what enforcement would refuse.
 //
 // Fail-closed invariants: an unknown/empty role is member; an unknown action
 // is DENY; an empty principal UserID never matches a resource owner.
