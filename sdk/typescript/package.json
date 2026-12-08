@@ -17,7 +17,7 @@
     "test": "npm run build && node --test test/client.test.mjs"
   },
   "devDependencies": {
-    "typescript": "^4.0 || ^5.0"
+    "typescript": "^7.0"
   },
   "license": "Apache-2.0",
   "private": true
