@@ -27,11 +27,24 @@ updates:
     groups:
       npm-minor-and-patch:
         update-types: [minor, patch]
+    # Major releases of the compiler, the Node type definitions and the test
+    # runner change what the published SDK and MCP server build against, so
+    # they are upgraded deliberately rather than by a bot.
+    ignore:
+      - dependency-name: "typescript"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "@types/node"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "vitest"
+        update-types: ["version-update:semver-major"]
 
   # sdk/python declares version ranges, not pins, so this only acts when a
   # range no longer admits a fixed release.
   - package-ecosystem: pip
     directory: /sdk/python
+    # Widen ranges instead of raising minimums: raising the floor of a runtime
+    # dependency forces every SDK user to upgrade it for no reason.
+    versioning-strategy: widen
     schedule:
       interval: weekly
     open-pull-requests-limit: 3

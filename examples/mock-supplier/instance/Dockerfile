@@ -1,7 +1,7 @@
 # Image the mock supplier runs for each "instance": Alpine with OpenSSH, root
 # login by public key only. There is no GPU in it; it stands in for a rented
 # machine so the provision -> SSH -> terminate lifecycle can be exercised.
-FROM alpine:3.23@sha256:469c9ea410b9215eaee7976ba6c0639039b444be8e5d638f7abbada189971eb2
+FROM alpine:3.25@sha256:69447917796609cfd4bc55d0e4989e311549510ca3c5ee4eb768e25dce5f78bc
 RUN apk add --no-cache openssh-server bash curl ca-certificates \
  && ssh-keygen -A \
  && mkdir -p /root/.ssh && chmod 700 /root/.ssh \
